@@ -377,24 +377,34 @@ export async function getNetworks(source: SourceId): Promise<NamedLink[]> {
   }
 }
 
-function sectionUrl(source: SourceId, section: "channel" | "network", slug: string, page: number): string {
+function sectionUrl(
+  source: SourceId,
+  section: "channel" | "network",
+  slug: string,
+  page: number,
+  sort: SortId = "latest",
+): string {
   const { base } = SOURCES[source];
   const tail = page <= 1 ? "" : `${page}/`;
   if (source === "gg") {
-    return section === "channel" ? `${base}/sites/${slug}/${tail}` : `${base}/networks/${slug}/${tail}`;
+    // gg sites & networks support KVS sort segments; latest is the bare URL.
+    const seg = sort === "popular" ? "most-popular/" : sort === "top" ? "top-rated/" : "";
+    const root = section === "channel" ? `${base}/sites/${slug}/` : `${base}/networks/${slug}/`;
+    return `${root}${seg}${tail}`;
   }
-  // FreshPorno: channels and networks both live under /channels/<slug>/.
+  // FreshPorno: channels and networks both live under /channels/<slug>/,
+  // and its channel pages have no sort variants (they 404) — latest only.
   return `${base}/channels/${slug}/${tail}`;
 }
 
-export function listChannel(source: SourceId, slug: string, page: number): Promise<ListResult> {
+export function listChannel(source: SourceId, slug: string, page: number, sort: SortId = "latest"): Promise<ListResult> {
   const p = Math.max(1, page);
-  return fetchList(sectionUrl(source, "channel", slug, p), source, sectionUrl(source, "channel", slug, p + 1));
+  return fetchList(sectionUrl(source, "channel", slug, p, sort), source, sectionUrl(source, "channel", slug, p + 1, sort));
 }
 
-export function listNetwork(source: SourceId, slug: string, page: number): Promise<ListResult> {
+export function listNetwork(source: SourceId, slug: string, page: number, sort: SortId = "latest"): Promise<ListResult> {
   const p = Math.max(1, page);
-  return fetchList(sectionUrl(source, "network", slug, p), source, sectionUrl(source, "network", slug, p + 1));
+  return fetchList(sectionUrl(source, "network", slug, p, sort), source, sectionUrl(source, "network", slug, p + 1, sort));
 }
 
 // Member sites of a gg network: the network page carries a tags-related

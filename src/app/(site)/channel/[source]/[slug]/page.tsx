@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { SOURCES, getChannels, listChannel } from "@/lib/kvs";
+import Link from "next/link";
+import { SOURCES, SORTS, isSortId, getChannels, listChannel } from "@/lib/kvs";
 import type { SourceId } from "@/lib/types";
 import VideoGrid from "@/components/VideoGrid";
 import Pager from "@/components/Pager";
@@ -28,13 +29,14 @@ export default async function ChannelPage({
   searchParams,
 }: {
   params: { source: string; slug: string };
-  searchParams: { page?: string };
+  searchParams: { page?: string; sort?: string };
 }) {
   if (!isSource(params.source)) notFound();
   const source = params.source;
   const page = Math.max(1, Number(searchParams.page) || 1);
+  const sort = isSortId(searchParams.sort) ? searchParams.sort : "latest";
   const [res, channels] = await Promise.all([
-    listChannel(source, params.slug, page),
+    listChannel(source, params.slug, page, sort),
     page === 1 ? getChannels(source) : Promise.resolve([]),
   ]);
   const name = channels.find((c) => c.slug === params.slug)?.name || prettify(params.slug);
@@ -42,12 +44,25 @@ export default async function ChannelPage({
     <>
       <h1 className="page-title">{name}</h1>
       <p className="page-sub">Channel on {SOURCES[source].name}</p>
+      {source === "gg" ? (
+        <div className="pill-row">
+          {SORTS.map((s) => (
+            <Link
+              key={s.id}
+              href={`/channel/${source}/${params.slug}?sort=${s.id}`}
+              className={`pill${s.id === sort ? " active" : ""}`}
+            >
+              {s.label}
+            </Link>
+          ))}
+        </div>
+      ) : null}
       {res.videos.length ? (
         <VideoGrid videos={res.videos} />
       ) : (
         <p className="empty">No videos found for this channel right now.</p>
       )}
-      <Pager page={page} hasNext={res.hasNext} basePath={`/channel/${source}/${params.slug}`} />
+      <Pager page={page} hasNext={res.hasNext} basePath={`/channel/${source}/${params.slug}?sort=${sort}`} />
     </>
   );
 }

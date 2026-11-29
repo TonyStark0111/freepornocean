@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { SOURCES, getNetworks, getNetworkSites, listNetwork } from "@/lib/kvs";
+import { SOURCES, SORTS, isSortId, getNetworks, getNetworkSites, listNetwork } from "@/lib/kvs";
 import type { SourceId } from "@/lib/types";
 import VideoGrid from "@/components/VideoGrid";
 import Pager from "@/components/Pager";
@@ -29,13 +29,14 @@ export default async function NetworkPage({
   searchParams,
 }: {
   params: { source: string; slug: string };
-  searchParams: { page?: string };
+  searchParams: { page?: string; sort?: string };
 }) {
   if (!isSource(params.source)) notFound();
   const source = params.source;
   const page = Math.max(1, Number(searchParams.page) || 1);
+  const sort = isSortId(searchParams.sort) ? searchParams.sort : "latest";
   const [res, networks, memberSites] = await Promise.all([
-    listNetwork(source, params.slug, page),
+    listNetwork(source, params.slug, page, sort),
     page === 1 ? getNetworks(source) : Promise.resolve([]),
     source === "gg" ? getNetworkSites(params.slug) : Promise.resolve([]),
   ]);
@@ -56,12 +57,25 @@ export default async function NetworkPage({
           </div>
         </section>
       ) : null}
+      {source === "gg" ? (
+        <div className="pill-row">
+          {SORTS.map((s) => (
+            <Link
+              key={s.id}
+              href={`/network/${source}/${params.slug}?sort=${s.id}`}
+              className={`pill${s.id === sort ? " active" : ""}`}
+            >
+              {s.label}
+            </Link>
+          ))}
+        </div>
+      ) : null}
       {res.videos.length ? (
         <VideoGrid videos={res.videos} />
       ) : (
         <p className="empty">No videos found for this network right now.</p>
       )}
-      <Pager page={page} hasNext={res.hasNext} basePath={`/network/${source}/${params.slug}`} />
+      <Pager page={page} hasNext={res.hasNext} basePath={`/network/${source}/${params.slug}?sort=${sort}`} />
     </>
   );
 }
