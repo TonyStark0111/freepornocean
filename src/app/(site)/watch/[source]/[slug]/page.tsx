@@ -46,6 +46,21 @@ export default async function WatchPage({
         {v.views ? <span className="chip">{v.views} views</span> : null}
       </div>
       <div className="info-block">
+        {v.sites.length ? (
+          <p className="info-row">
+            <span className="info-label">Channel:</span>
+            {v.sites.map((site, i) => (
+              <span key={site.slug}>
+                {i > 0 ? ", " : ""}
+                {v.source === "gg" ? (
+                  <Link href={`/channel/${site.slug}`}>{site.name}</Link>
+                ) : (
+                  site.name
+                )}
+              </span>
+            ))}
+          </p>
+        ) : null}
         {v.models.length ? (
           <p className="info-row">
             <span className="info-label">Models:</span>
