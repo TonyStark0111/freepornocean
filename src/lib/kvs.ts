@@ -53,6 +53,10 @@ async function fetchText(url: string, ttlMs: number): Promise<string> {
   const res = await fetch(url, {
     headers: { "User-Agent": UA, Accept: "text/html,application/xhtml+xml" },
     redirect: "follow",
+    // Bypass Next.js's own fetch cache: this in-memory cache is the only
+    // one we want — a Next-cached response would make every retry return
+    // the identical page (and stale listings would never refresh).
+    cache: "no-store",
   });
   if (!res.ok) throw new Error(`fetch ${url} -> ${res.status}`);
   const text = await res.text();
@@ -554,15 +558,85 @@ async function getXvidVideo(slug: string): Promise<AggDetail | null> {
   };
 }
 
+// Pull the per-quality HLS streams out of an xHamster video page. The page
+// prints a template URL with a _TPL_ placeholder; the multi= list in the
+// same URL names the available quality labels. The template sits on
+// whichever xhcdn host the CDN assigns (video-nss, video-nss-a, video-nss-b,
+// video-am, video7, …) — a survey on 2026-11-29 found ~60% of videos are NOT
+// on plain video-nss, so match any *.xhcdn.com host, on a copy of the page
+// with JSON-escaped slashes normalised.
+function xhStreamsFromHtml(html: string): { tpl: string; streams: StreamOption[] } | null {
+  const plainHtml = html.replace(/\\\//g, "/").replace(/\\u002[fF]/g, "/");
+  const tplRaw = first(plainHtml, /(https:\/\/[^\s"'\\]+\.xhcdn\.com\/[^\s"'\\]+?\.m3u8)/);
+  if (!tplRaw || !tplRaw.includes("_TPL_")) return null;
+  const multi = /multi=([^/]+)/.exec(tplRaw)?.[1] ?? "";
+  const seenQ = new Set<string>();
+  const opts: StreamOption[] = [];
+  for (const part of multi.split(",")) {
+    const label = part.split(":")[1]?.trim();
+    if (!label || !/^\d+p$/.test(label) || seenQ.has(label)) continue;
+    seenQ.add(label);
+    opts.push({ label, url: tplRaw.replace("_TPL_", label) });
+  }
+  opts.sort((a, b) => parseInt(a.label) - parseInt(b.label));
+  return opts.length ? { tpl: tplRaw, streams: opts } : null;
+}
+
+async function xhPlaylistOk(url: string): Promise<boolean> {
+  try {
+    const res = await fetch(url, { headers: { "User-Agent": UA }, cache: "no-store" });
+    if (!res.ok) return false;
+    const text = await res.text();
+    return text.startsWith("#EXTM3U");
+  } catch {
+    return false;
+  }
+}
+
 async function getXhVideo(slug: string): Promise<AggDetail | null> {
   const { base } = SOURCES.xhamster;
   const sourceUrl = `${base}/videos/${slug}`;
-  let html: string;
-  try {
-    html = await fetchText(sourceUrl, 30 * 60_000);
-  } catch {
-    return null;
+  // Fetch the page and pull the HLS stream template off it. xHamster's CDN
+  // assigns each page fetch a random stream host, and not all assignments
+  // are usable:
+  //  - a ~34 KB JS shell with no video data (rate limiting), or
+  //  - an IP-bound template (the key=…/data=<ip> form, seen via video7):
+  //    its key only works from the fetching server's IP, so the viewer's
+  //    phone always gets "Wrong key". Host-swapping the URL does not work
+  //    (verified 2026-11-29), but a refetch usually lands on a portable
+  //    host (video-nss*, video-am) whose hash+expiry token plays from any
+  //    network.
+  // So: retry with a fresh page (cache busted) up to 4 times, keep the
+  // best candidate, and never let an IP-bound template beat a portable
+  // one. A server-side playlist check accepts a candidate early, but a
+  // failed check never discards a portable candidate — the check runs
+  // from this server's network, the viewer may still succeed.
+  let html = "";
+  let portable: StreamOption[] | undefined;
+  let bound: StreamOption[] | undefined;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (attempt > 0) cache.delete(sourceUrl);
+    try {
+      html = await fetchText(sourceUrl, 30 * 60_000);
+    } catch {
+      return null;
+    }
+    const found = xhStreamsFromHtml(html);
+    if (!found) {
+      // No template: a shell page is worth a retry; a full page without a
+      // template is not (the embed fallback below is all we have).
+      if (html.length >= 60_000 || html.includes("videoModel")) break;
+      continue;
+    }
+    if (found.tpl.includes("/data=")) {
+      bound = bound ?? found.streams; // IP-bound key — keep only as last resort
+      continue;
+    }
+    portable = found.streams;
+    const check = found.streams.find((s) => s.label === "480p") ?? found.streams[found.streams.length - 1];
+    if (await xhPlaylistOk(check.url)) break; // verified — accept at once
   }
+  const streams = portable ?? bound;
   // The embed code is the trailing segment of the watch slug (the whole
   // segment for code-only URLs); xHamster embeds are a public program and
   // are not domain-locked (verified with a foreign referer, 2026-11-29).
@@ -598,30 +672,10 @@ async function getXhVideo(slug: string): Promise<AggDetail | null> {
   const related = parseXhCards(html)
     .filter((v) => v.slug !== slug)
     .slice(0, 24);
-  // xHamster's embed is a click-out referral poster (browser-verified
-  // 2026-11-29: every Play click opens the xHamster page in a new tab), so
-  // playback uses the direct HLS stream printed on the video page instead.
-  // Its token is hash+expiry only (no network binding) — verified playing
-  // from a different network than the one that fetched the page. The page
-  // prints a template URL with a _TPL_ placeholder; the multi= list in the
-  // same URL names the available quality labels.
-  let streams: StreamOption[] | undefined;
-  const tplRaw =
-    first(html, /(https:\/\/video-nss\.xhcdn\.com\/[^\s"']+?\.m3u8)/) ||
-    first(html.replace(/\\\//g, "/"), /(https:\/\/video-nss\.xhcdn\.com\/[^\s"']+?\.m3u8)/);
-  if (tplRaw && tplRaw.includes("_TPL_")) {
-    const multi = /multi=([^/]+)/.exec(tplRaw)?.[1] ?? "";
-    const seenQ = new Set<string>();
-    const opts: StreamOption[] = [];
-    for (const part of multi.split(",")) {
-      const label = part.split(":")[1]?.trim();
-      if (!label || !/^\d+p$/.test(label) || seenQ.has(label)) continue;
-      seenQ.add(label);
-      opts.push({ label, url: tplRaw.replace("_TPL_", label) });
-    }
-    opts.sort((a, b) => parseInt(a.label) - parseInt(b.label));
-    if (opts.length) streams = opts;
-  }
+  // Streams were extracted in the fetch loop above. (xHamster's own embed
+  // is a click-out referral poster — browser-verified 2026-11-29: every
+  // Play click opens the xHamster page in a new tab — so it stays only as
+  // the last-resort fallback when no stream template can be found.)
   return {
     source: "xhamster",
     id: code,
