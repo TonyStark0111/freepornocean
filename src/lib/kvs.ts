@@ -1,7 +1,14 @@
 import type { AggDetail, AggVideo, Category, NamedLink, SourceId } from "./types";
 
 // ---------------------------------------------------------------------------
-// Live scraper for two KVS (Kernel Video Sharing) tube sites.
+// Live scraper for two KVS (Kernel Video Sharing) tube sites, plus
+// XVIDAPI (the AVDB provider's worldwide feed — a MacCMS-style site whose
+// pages carry upload18.cc posters and an upload18.net player iframe).
+// XVIDAPI's Cloudflare lets scripts read only its homepage and detail
+// pages; its pagination/category/search routes answer 403 to non-browser
+// clients, so the xvid source is latest-only (page 1) with discovery via
+// the related grid on each watch page. The player itself loads fine in
+// visitors' browsers (verified in a real browser, 2026-11-29).
 // No database and no API: catalogue + metadata are parsed from the sites'
 // server-rendered HTML, and playback uses each site's official public
 // embed (/embed/<id>), which is not domain-locked. Direct file links are
@@ -17,8 +24,9 @@ export interface SourceDef {
 export const SOURCES: Record<SourceId, SourceDef> = {
   gg: { id: "gg", name: "FreePorn.GG", base: "https://www.freeporn.gg" },
   fresh: { id: "fresh", name: "FreshPorno", base: "https://freshporno.org" },
+  xvid: { id: "xvid", name: "XVIDAPI", base: "https://xvidapi.com" },
 };
-export const SOURCE_LIST: SourceDef[] = [SOURCES.gg, SOURCES.fresh];
+export const SOURCE_LIST: SourceDef[] = [SOURCES.gg, SOURCES.fresh, SOURCES.xvid];
 
 export type SortId = "latest" | "popular" | "top";
 export const SORTS: { id: SortId; label: string }[] = [
@@ -30,7 +38,7 @@ export function isSortId(v: string | undefined): v is SortId {
   return v === "latest" || v === "popular" || v === "top";
 }
 export function isSourceId(v: string): v is SourceId {
-  return v === "gg" || v === "fresh";
+  return v === "gg" || v === "fresh" || v === "xvid";
 }
 
 const UA =
@@ -75,6 +83,12 @@ function first(html: string, re: RegExp): string | undefined {
 
 function listUrl(source: SourceId, sort: SortId, page: number): string {
   const { base } = SOURCES[source];
+  if (source === "xvid") {
+    // Only the homepage (latest, page 1) is script-readable; /index-<n>/
+    // stays as the page-2+ URL in case the source ever relaxes its bot
+    // rule, but hasNext is forced off for xvid in fetchList.
+    return page <= 1 ? `${base}/` : `${base}/index-${page}/`;
+  }
   if (source === "gg") {
     const seg = sort === "popular" ? "most-popular" : sort === "top" ? "top-rated" : "latest-updates";
     return page <= 1 ? `${base}/${seg}/` : `${base}/${seg}/${page}/`;
@@ -87,6 +101,7 @@ function listUrl(source: SourceId, sort: SortId, page: number): string {
 function searchUrl(source: SourceId, q: string, page: number): string {
   const { base } = SOURCES[source];
   const enc = encodeURIComponent(q.trim());
+  if (source === "xvid") return `${base}/search/?wd=${enc}`;
   if (source === "gg") {
     return page <= 1 ? `${base}/search/${enc}/relevance/` : `${base}/search/${enc}/relevance/${page}/`;
   }
@@ -95,6 +110,9 @@ function searchUrl(source: SourceId, q: string, page: number): string {
 
 function categoryUrl(source: SourceId, slug: string, page: number): string {
   const { base } = SOURCES[source];
+  if (source === "xvid") {
+    return page <= 1 ? `${base}/category/${slug}/` : `${base}/category/${slug}/${page}/`;
+  }
   return page <= 1
     ? `${base}/categories/${slug}/`
     : `${base}/categories/${slug}/${page}/`;
@@ -147,8 +165,44 @@ function parseFreshCards(html: string): AggVideo[] {
   return out;
 }
 
+function parseXvidCards(html: string): AggVideo[] {
+  // Listing cards (.video-card) and detail-page related cards (.grid-card)
+  // both anchor to /detail/<id>/ and carry the deterministic poster
+  // https://upload18.cc/video/<id>/poster.jpg.
+  const out: AggVideo[] = [];
+  const seen = new Set<string>();
+  const re = /href="\/detail\/(\d+)\/"/g;
+  let m: RegExpExecArray | null;
+  const starts: { id: string; at: number }[] = [];
+  while ((m = re.exec(html)) !== null) {
+    if (!seen.has(m[1])) {
+      seen.add(m[1]);
+      starts.push({ id: m[1], at: m.index });
+    }
+  }
+  for (let i = 0; i < starts.length; i++) {
+    const { id, at } = starts[i];
+    const end = i + 1 < starts.length ? starts[i + 1].at : Math.min(html.length, at + 1500);
+    const block = html.slice(Math.max(0, at - 200), end);
+    const thumb =
+      first(block, /(https:\/\/upload18\.cc\/video\/\d+\/poster\.jpg)/) ||
+      `https://upload18.cc/video/${id}/poster.jpg`;
+    const titleRaw =
+      first(block, /<h3 class="video-title">([\s\S]*?)<\/h3>/) ||
+      first(block, /<p class="grid-card-title">([\s\S]*?)<\/p>/) ||
+      first(block, /alt="([^"]{3,})"/);
+    const title = cleanText(titleRaw || `Video ${id}`);
+    const duration = first(block, /video-duration">([0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?)</);
+    out.push({ source: "xvid", id, slug: id, title, thumb, duration });
+    if (out.length >= 48) break;
+  }
+  return out;
+}
+
 export function parseCards(html: string, source: SourceId): AggVideo[] {
-  return source === "gg" ? parseGgCards(html) : parseFreshCards(html);
+  if (source === "gg") return parseGgCards(html);
+  if (source === "xvid") return parseXvidCards(html);
+  return parseFreshCards(html);
 }
 
 // --- Public data functions ----------------------------------------------------
@@ -167,7 +221,7 @@ async function fetchList(url: string, source: SourceId, nextUrl?: string): Promi
       const path = new URL(nextUrl).pathname;
       linkedNext = html.includes(`href="${nextUrl}"`) || html.includes(`href="${path}"`);
     }
-    return { videos, hasNext: linkedNext || videos.length >= 20 };
+    return { videos, hasNext: source === "xvid" ? false : linkedNext || videos.length >= 20 };
   } catch {
     return { videos: [], hasNext: false };
   }
@@ -226,7 +280,64 @@ function parseNamedLinks(html: string, kind: "categories" | "tags" | "models" | 
   return out;
 }
 
+async function getXvidVideo(slug: string): Promise<AggDetail | null> {
+  const { base } = SOURCES.xvid;
+  const sourceUrl = `${base}/detail/${slug}/`;
+  let html: string;
+  try {
+    html = await fetchText(sourceUrl, 30 * 60_000);
+  } catch {
+    return null;
+  }
+  const title = cleanText(first(html, /<h1[^>]*>([\s\S]*?)<\/h1>/) || "");
+  if (!title) return null;
+  const thumb =
+    first(html, /<meta property="og:image" content="([^"]+)"/) ||
+    `https://upload18.cc/video/${slug}/poster.jpg`;
+  const description = decodeEntities(
+    first(html, /<meta name="description" content="([^"]*)"/) || "",
+  ).trim();
+  // The site's JSON-LD writes duration as "PT18:31S" (a clock string in an
+  // ISO wrapper); also accept the standard PT1H2M3S form.
+  let duration: string | undefined;
+  const clock = first(html, /"duration":\s*"PT([0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?)S"/);
+  if (clock) {
+    duration = clock;
+  } else {
+    const isoM = html.match(/"duration":\s*"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?"/);
+    if (isoM) {
+      const [h, mi, sec] = [Number(isoM[1] || 0), Number(isoM[2] || 0), Number(isoM[3] || 0)];
+      duration = h > 0 ? `${h}:${String(mi).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${mi}:${String(sec).padStart(2, "0")}`;
+    }
+  }
+  const embedUrl =
+    first(html, /<iframe[^>]+src="(https:\/\/upload18\.net\/play\/[^"]+)"/) ||
+    `https://upload18.net/play/index/xvidapi-${slug}`;
+  const related = parseXvidCards(html)
+    .filter((v) => v.slug !== slug)
+    .slice(0, 24);
+  return {
+    source: "xvid",
+    id: slug,
+    slug,
+    title,
+    thumb,
+    duration,
+    description: description || undefined,
+    // No categories/tags/models for xvid: its category and search routes
+    // are bot-blocked, so links to them would land on empty pages.
+    categories: [],
+    tags: [],
+    sites: [],
+    models: [],
+    embedUrl,
+    sourceUrl,
+    related,
+  };
+}
+
 export async function getVideo(source: SourceId, slug: string): Promise<AggDetail | null> {
+  if (source === "xvid") return getXvidVideo(slug);
   const { base } = SOURCES[source];
   const sourceUrl = `${base}/videos/${slug}/`;
   let html: string;
@@ -357,10 +468,12 @@ async function freshChannels(): Promise<Channel[]> {
 }
 
 export function getChannels(source: SourceId): Promise<Channel[]> {
+  if (source === "xvid") return Promise.resolve([]);
   return source === "gg" ? ggChannels() : freshChannels();
 }
 
 export async function getNetworks(source: SourceId): Promise<NamedLink[]> {
+  if (source === "xvid") return [];
   if (source === "fresh") {
     const channels = await freshChannels();
     return channels

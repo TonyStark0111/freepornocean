@@ -52,6 +52,7 @@ export default async function SourceBrowse({
     <>
       <h1 className="page-title">{def.name}</h1>
       <ProviderSections source={source} />
+      {source !== "xvid" ? (
       <div className="pill-row">
         {SORTS.map((s) => (
           <Link
@@ -63,6 +64,7 @@ export default async function SourceBrowse({
           </Link>
         ))}
       </div>
+      ) : null}
       {res.videos.length ? (
         <VideoGrid videos={res.videos} />
       ) : (

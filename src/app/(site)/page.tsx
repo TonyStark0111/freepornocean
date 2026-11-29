@@ -8,13 +8,14 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Latest Free Porn Videos",
-  description: `Latest free porn videos in HD from FreePorn.GG and FreshPorno, aggregated live on ${SITE_NAME}.`,
+  description: `Latest free porn videos in HD from FreePorn.GG, FreshPorno and XVIDAPI, aggregated live on ${SITE_NAME}.`,
 };
 
 export default async function HomePage() {
-  const [gg, fresh] = await Promise.all([
+  const [gg, fresh, xvid] = await Promise.all([
     listVideos("gg", "latest", 1),
     listVideos("fresh", "latest", 1),
+    listVideos("xvid", "latest", 1),
   ]);
   return (
     <>
@@ -36,6 +37,15 @@ export default async function HomePage() {
         <VideoGrid videos={fresh.videos.slice(0, 24)} />
       ) : (
         <p className="empty">{SOURCES.fresh.name} is unreachable right now.</p>
+      )}
+      <div className="section-head">
+        <h2 className="section-title">New on {SOURCES.xvid.name}</h2>
+        <Link className="more-link" href="/xvid">See more »</Link>
+      </div>
+      {xvid.videos.length ? (
+        <VideoGrid videos={xvid.videos.slice(0, 24)} />
+      ) : (
+        <p className="empty">{SOURCES.xvid.name} is unreachable right now.</p>
       )}
     </>
   );
