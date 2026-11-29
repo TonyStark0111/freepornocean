@@ -278,6 +278,9 @@ export async function getVideo(source: SourceId, slug: string): Promise<AggDetai
     // its own embed.
     embedUrl:
       source === "gg" ? `https://www.freepornvideos.xxx/embed/${embedId}` : `${base}/embed/${embedId}`,
+    // GG watch pages offer a Player 1 / Player 2 switch: Player 1 is the
+    // freepornvideos.xxx player above, Player 2 is freeporn.gg's own embed.
+    altEmbedUrl: source === "gg" ? `${base}/embed/${embedId}` : undefined,
     sourceUrl,
     related,
   };

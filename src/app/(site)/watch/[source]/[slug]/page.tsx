@@ -18,20 +18,40 @@ export async function generateMetadata({
 
 export default async function WatchPage({
   params,
+  searchParams,
 }: {
   params: { source: string; slug: string };
+  searchParams: { player?: string };
 }) {
   if (!isSourceId(params.source)) notFound();
   const v = await getVideo(params.source, decodeURIComponent(params.slug));
   if (!v) notFound();
   const def = SOURCES[v.source];
+  const usePlayer2 = searchParams.player === "2" && Boolean(v.altEmbedUrl);
+  const playerSrc = usePlayer2 ? (v.altEmbedUrl as string) : v.embedUrl;
   return (
     <>
+      {v.altEmbedUrl ? (
+        <div className="pill-row player-switch">
+          <Link
+            href={`/watch/${v.source}/${params.slug}?player=1`}
+            className={`pill${usePlayer2 ? "" : " active"}`}
+          >
+            Player 1 · FreePornVideos
+          </Link>
+          <Link
+            href={`/watch/${v.source}/${params.slug}?player=2`}
+            className={`pill${usePlayer2 ? " active" : ""}`}
+          >
+            Player 2 · FreePorn.GG
+          </Link>
+        </div>
+      ) : null}
       <div className="player-block">
         <div className="player-stage">
           <iframe
             className="player-iframe"
-            src={v.embedUrl}
+            src={playerSrc}
             title={v.title}
             allowFullScreen
             scrolling="no"
