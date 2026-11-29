@@ -3,7 +3,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getVideo, isSourceId, SOURCES } from "@/lib/kvs";
 import VideoGrid from "@/components/VideoGrid";
-import ProxyPlayer from "@/components/ProxyPlayer";
 
 export const dynamic = "force-dynamic";
 
@@ -28,58 +27,37 @@ export default async function WatchPage({
   const v = await getVideo(params.source, decodeURIComponent(params.slug));
   if (!v) notFound();
   const def = SOURCES[v.source];
-
-  // Player choices. The logo-free proxy player only exists when the proxy
-  // is deployed and NEXT_PUBLIC_PROXY_BASE points at it.
-  const proxyBase = process.env.NEXT_PUBLIC_PROXY_BASE || "";
-  const players: { key: string; label: string }[] = [];
-  if (proxyBase) players.push({ key: "proxy", label: "Logo-Free Player" });
-  if (v.source === "gg") {
-    players.push({ key: "1", label: "Player 1 · FreePornVideos" });
-    players.push({ key: "2", label: "Player 2 · FreePorn.GG" });
-  } else {
-    players.push({ key: "1", label: `Player 1 · ${def.name}` });
-  }
-  const selected = players.some((pl) => pl.key === searchParams.player)
-    ? (searchParams.player as string)
-    : players[0].key;
-  const embedSrc = selected === "2" && v.altEmbedUrl ? v.altEmbedUrl : v.embedUrl;
+  const usePlayer2 = searchParams.player === "2" && Boolean(v.altEmbedUrl);
+  const playerSrc = usePlayer2 ? (v.altEmbedUrl as string) : v.embedUrl;
   return (
     <>
-      {players.length > 1 ? (
+      {v.altEmbedUrl ? (
         <div className="pill-row player-switch">
-          {players.map((pl) => (
-            <Link
-              key={pl.key}
-              href={`/watch/${v.source}/${params.slug}?player=${pl.key}`}
-              className={`pill${pl.key === selected ? " active" : ""}`}
-            >
-              {pl.label}
-            </Link>
-          ))}
+          <Link
+            href={`/watch/${v.source}/${params.slug}?player=1`}
+            className={`pill${usePlayer2 ? "" : " active"}`}
+          >
+            Player 1 · FreePornVideos
+          </Link>
+          <Link
+            href={`/watch/${v.source}/${params.slug}?player=2`}
+            className={`pill${usePlayer2 ? " active" : ""}`}
+          >
+            Player 2 · FreePorn.GG
+          </Link>
         </div>
       ) : null}
       <div className="player-block">
-        {selected === "proxy" ? (
-          <ProxyPlayer
-            proxyBase={proxyBase}
-            source={v.source}
-            videoId={v.id}
-            poster={v.thumb}
+        <div className="player-stage">
+          <iframe
+            className="player-iframe"
+            src={playerSrc}
             title={v.title}
+            allowFullScreen
+            scrolling="no"
+            referrerPolicy="origin"
           />
-        ) : (
-          <div className="player-stage">
-            <iframe
-              className="player-iframe"
-              src={embedSrc}
-              title={v.title}
-              allowFullScreen
-              scrolling="no"
-              referrerPolicy="origin"
-            />
-          </div>
-        )}
+        </div>
       </div>
       <h1 className="video-title">{v.title}</h1>
       <div className="chips">

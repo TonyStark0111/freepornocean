@@ -227,7 +227,3 @@ a:hover { text-decoration: underline; }
 
 .player-switch { margin: 2px 0 12px; }
 
-.quality-row { margin-top: 10px; align-items: center; }
-.quality-label { font-size: 13.5px; font-weight: 700; color: #c9c9d2; margin-right: 2px; }
-.quality-row .pill { cursor: pointer; font: inherit; }
-.player-fallback-note { padding: 24px 16px; text-align: center; }
