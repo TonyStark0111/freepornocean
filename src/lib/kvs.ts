@@ -1,0 +1,270 @@
+import type { AggDetail, AggVideo, Category, NamedLink, SourceId } from "./types";
+
+// ---------------------------------------------------------------------------
+// Live scraper for two KVS (Kernel Video Sharing) tube sites.
+// No database and no API: catalogue + metadata are parsed from the sites'
+// server-rendered HTML, and playback uses each site's official public
+// embed (/embed/<id>), which is not domain-locked. Direct file links are
+// IP-signed and rotate, so they are never copied.
+// ---------------------------------------------------------------------------
+
+export interface SourceDef {
+  id: SourceId;
+  name: string;
+  base: string;
+}
+
+export const SOURCES: Record<SourceId, SourceDef> = {
+  gg: { id: "gg", name: "FreePorn.GG", base: "https://www.freeporn.gg" },
+  fresh: { id: "fresh", name: "FreshPorno", base: "https://freshporno.org" },
+};
+export const SOURCE_LIST: SourceDef[] = [SOURCES.gg, SOURCES.fresh];
+
+export type SortId = "latest" | "popular" | "top";
+export const SORTS: { id: SortId; label: string }[] = [
+  { id: "latest", label: "Latest" },
+  { id: "popular", label: "Most Popular" },
+  { id: "top", label: "Top Rated" },
+];
+export function isSortId(v: string | undefined): v is SortId {
+  return v === "latest" || v === "popular" || v === "top";
+}
+export function isSourceId(v: string): v is SourceId {
+  return v === "gg" || v === "fresh";
+}
+
+const UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+
+// Small in-memory cache so repeat views don't re-hit the source sites.
+const cache = new Map<string, { at: number; text: string }>();
+async function fetchText(url: string, ttlMs: number): Promise<string> {
+  const hit = cache.get(url);
+  if (hit && Date.now() - hit.at < ttlMs) return hit.text;
+  const res = await fetch(url, {
+    headers: { "User-Agent": UA, Accept: "text/html,application/xhtml+xml" },
+    redirect: "follow",
+  });
+  if (!res.ok) throw new Error(`fetch ${url} -> ${res.status}`);
+  const text = await res.text();
+  if (cache.size > 500) cache.clear();
+  cache.set(url, { at: Date.now(), text });
+  return text;
+}
+
+export function decodeEntities(s: string): string {
+  return s
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&");
+}
+function cleanText(s: string): string {
+  return decodeEntities(s.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+}
+function first(html: string, re: RegExp): string | undefined {
+  const m = html.match(re);
+  return m ? m[1] : undefined;
+}
+
+// --- URL builders -----------------------------------------------------------
+
+function listUrl(source: SourceId, sort: SortId, page: number): string {
+  const { base } = SOURCES[source];
+  if (source === "gg") {
+    const seg = sort === "popular" ? "most-popular" : sort === "top" ? "top-rated" : "latest-updates";
+    return page <= 1 ? `${base}/${seg}/` : `${base}/${seg}/${page}/`;
+  }
+  if (sort === "latest") return page <= 1 ? `${base}/` : `${base}/${page}/`;
+  const seg = sort === "popular" ? "most-popular" : "top-rated";
+  return page <= 1 ? `${base}/${seg}/` : `${base}/${seg}/${page}/`;
+}
+
+function searchUrl(source: SourceId, q: string, page: number): string {
+  const { base } = SOURCES[source];
+  const enc = encodeURIComponent(q.trim());
+  if (source === "gg") {
+    return page <= 1 ? `${base}/search/${enc}/relevance/` : `${base}/search/${enc}/relevance/${page}/`;
+  }
+  return page <= 1 ? `${base}/search/${enc}/` : `${base}/search/${enc}/${page}/`;
+}
+
+function categoryUrl(source: SourceId, slug: string, page: number): string {
+  const { base } = SOURCES[source];
+  return page <= 1
+    ? `${base}/categories/${slug}/`
+    : `${base}/categories/${slug}/${page}/`;
+}
+
+// --- Card parsers -----------------------------------------------------------
+
+function parseGgCards(html: string): AggVideo[] {
+  const out: AggVideo[] = [];
+  const seen = new Set<string>();
+  for (const chunk of html.split('<div class="item">').slice(1)) {
+    const block = chunk.slice(0, 4000);
+    const href = first(block, /href="https:\/\/www\.freeporn\.gg\/videos\/([a-z0-9-]+)\/"/);
+    if (!href || seen.has(href)) continue;
+    const thumb = first(block, /data-src="(https:\/\/img\.freeporn\.gg[^"]+)"/);
+    if (!thumb) continue;
+    const id =
+      first(block, /data-object_id="(\d+)"/) ||
+      first(thumb, /\/(\d{6,})\//) ||
+      "";
+    const strong = first(block, /<strong class="title">([\s\S]*?)<\/strong>/);
+    const titleAttr = first(block, /title="([^"]{3,})"/);
+    const title = cleanText(strong || titleAttr || href.replace(/-/g, " "));
+    const durRaw = first(block, /<span class="duration">([\s\S]*?)<\/span>/);
+    const duration = durRaw ? cleanText(durRaw).replace(/^Full Video\s*/i, "") : undefined;
+    seen.add(href);
+    out.push({ source: "gg", id, slug: href, title, thumb, duration: duration || undefined });
+    if (out.length >= 48) break;
+  }
+  return out;
+}
+
+function parseFreshCards(html: string): AggVideo[] {
+  const out: AggVideo[] = [];
+  const seen = new Set<string>();
+  for (const chunk of html.split("page-content item").slice(1)) {
+    const block = chunk.slice(0, 4000);
+    const href = first(block, /href="https:\/\/freshporno\.org\/videos\/([a-z0-9-]+)\/"/);
+    if (!href || seen.has(href)) continue;
+    const thumb = first(block, /data-original="(https:\/\/freshporno\.org\/contents\/videos_screenshots\/[^"]+)"/);
+    if (!thumb) continue;
+    const id = first(thumb, /videos_screenshots\/\d+\/(\d+)\//) || "";
+    const titleAttr = first(block, /title="([^"]{3,})"/);
+    const title = cleanText(titleAttr || href.replace(/-/g, " "));
+    const duration = first(block, /thumb-dur[^>]*>\s*([0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?)/);
+    seen.add(href);
+    out.push({ source: "fresh", id, slug: href, title, thumb, duration });
+    if (out.length >= 48) break;
+  }
+  return out;
+}
+
+export function parseCards(html: string, source: SourceId): AggVideo[] {
+  return source === "gg" ? parseGgCards(html) : parseFreshCards(html);
+}
+
+// --- Public data functions ----------------------------------------------------
+
+export interface ListResult {
+  videos: AggVideo[];
+  hasNext: boolean;
+}
+
+async function fetchList(url: string, source: SourceId): Promise<ListResult> {
+  try {
+    const html = await fetchText(url, 5 * 60_000);
+    const videos = parseCards(html, source);
+    return { videos, hasNext: videos.length >= 20 };
+  } catch {
+    return { videos: [], hasNext: false };
+  }
+}
+
+export function listVideos(source: SourceId, sort: SortId, page: number): Promise<ListResult> {
+  return fetchList(listUrl(source, sort, Math.max(1, page)), source);
+}
+
+export function searchVideos(source: SourceId, q: string, page: number): Promise<ListResult> {
+  if (!q.trim()) return Promise.resolve({ videos: [], hasNext: false });
+  return fetchList(searchUrl(source, q, Math.max(1, page)), source);
+}
+
+export function listCategory(source: SourceId, slug: string, page: number): Promise<ListResult> {
+  return fetchList(categoryUrl(source, slug, Math.max(1, page)), source);
+}
+
+export async function getCategories(source: SourceId): Promise<Category[]> {
+  const { base } = SOURCES[source];
+  try {
+    const html = await fetchText(`${base}/categories/`, 60 * 60_000);
+    const out: Category[] = [];
+    const seen = new Set<string>();
+    const re = /<a[^>]+href="[^"]*\/categories\/([a-z0-9-]+)\/"[^>]*>([\s\S]*?)<\/a>/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(html)) !== null) {
+      const slug = m[1];
+      const name = cleanText(m[2]);
+      if (!name || name.length > 40 || seen.has(slug)) continue;
+      seen.add(slug);
+      out.push({ name, slug });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function parseNamedLinks(html: string, kind: "categories" | "tags" | "models"): NamedLink[] {
+  const out: NamedLink[] = [];
+  const seen = new Set<string>();
+  const re = new RegExp(`<a[^>]+href="[^"]*\\/${kind}\\/([a-z0-9-]+)\\/"[^>]*>([\\s\\S]*?)<\\/a>`, "g");
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) {
+    const slug = m[1];
+    const name = cleanText(m[2]);
+    if (!name || name.length > 60 || seen.has(slug)) continue;
+    seen.add(slug);
+    out.push({ name, slug });
+    if (out.length >= 30) break;
+  }
+  return out;
+}
+
+export async function getVideo(source: SourceId, slug: string): Promise<AggDetail | null> {
+  const { base } = SOURCES[source];
+  const sourceUrl = `${base}/videos/${slug}/`;
+  let html: string;
+  try {
+    html = await fetchText(sourceUrl, 30 * 60_000);
+  } catch {
+    return null;
+  }
+  const embedId = first(html, /\/embed\/(\d+)/);
+  if (!embedId) return null;
+  const h1 = first(html, /<h1[^>]*>([\s\S]*?)<\/h1>/);
+  const title = cleanText(h1 || slug.replace(/-/g, " "));
+  const thumb =
+    first(html, /<meta property="og:image" content="([^"]+)"/) ||
+    parseCards(html, source).find((v) => v.slug === slug)?.thumb ||
+    "";
+  const description = decodeEntities(
+    first(html, /<meta name="description" content="([^"]*)"/) ||
+      first(html, /<meta property="og:description" content="([^"]*)"/) ||
+      "",
+  ).trim();
+  let duration: string | undefined;
+  const iso = first(html, /itemprop="duration"[^>]*content="PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?"/);
+  if (iso !== undefined) {
+    const parts = (html.match(/itemprop="duration"[^>]*content="PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?"/) || []).slice(1);
+    const [h, mi, s] = [Number(parts[0] || 0), Number(parts[1] || 0), Number(parts[2] || 0)];
+    duration = h > 0 ? `${h}:${String(mi).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${mi}:${String(s).padStart(2, "0")}`;
+  } else {
+    duration = first(html, /[Dd]uration:[\s\S]{0,120}?([0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?)/);
+  }
+  const views = first(html, /([\d,]{2,})\s*views/i);
+  const related = parseCards(html, source).filter((v) => v.slug !== slug).slice(0, 12);
+  return {
+    source,
+    id: embedId,
+    slug,
+    title,
+    thumb,
+    duration,
+    views,
+    description: description || undefined,
+    categories: parseNamedLinks(html, "categories"),
+    tags: parseNamedLinks(html, "tags"),
+    models: parseNamedLinks(html, "models"),
+    embedUrl: `${base}/embed/${embedId}`,
+    sourceUrl,
+    related,
+  };
+}

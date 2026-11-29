@@ -1,0 +1,98 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getVideo, isSourceId, SOURCES } from "@/lib/kvs";
+import VideoGrid from "@/components/VideoGrid";
+
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: { source: string; slug: string };
+}): Promise<Metadata> {
+  if (!isSourceId(params.source)) return { title: "Video" };
+  const v = await getVideo(params.source, decodeURIComponent(params.slug));
+  return { title: v ? v.title : "Video", description: v?.description };
+}
+
+export default async function WatchPage({
+  params,
+}: {
+  params: { source: string; slug: string };
+}) {
+  if (!isSourceId(params.source)) notFound();
+  const v = await getVideo(params.source, decodeURIComponent(params.slug));
+  if (!v) notFound();
+  const def = SOURCES[v.source];
+  return (
+    <>
+      <div className="player-block">
+        <div className="player-stage">
+          <iframe
+            className="player-iframe"
+            src={v.embedUrl}
+            title={v.title}
+            allowFullScreen
+            scrolling="no"
+            referrerPolicy="origin"
+          />
+        </div>
+      </div>
+      <h1 className="video-title">{v.title}</h1>
+      <div className="chips">
+        <span className="chip">{def.name}</span>
+        {v.duration ? <span className="chip">{v.duration}</span> : null}
+        {v.views ? <span className="chip">{v.views} views</span> : null}
+      </div>
+      <div className="info-block">
+        {v.models.length ? (
+          <p className="info-row">
+            <span className="info-label">Models:</span>
+            {v.models.map((m, i) => (
+              <span key={m.slug}>
+                {i > 0 ? ", " : ""}
+                <Link href={`/search?q=${encodeURIComponent(m.name)}&src=${v.source}`}>{m.name}</Link>
+              </span>
+            ))}
+          </p>
+        ) : null}
+        {v.categories.length ? (
+          <p className="info-row">
+            <span className="info-label">Categories:</span>
+            {v.categories.map((c, i) => (
+              <span key={c.slug}>
+                {i > 0 ? ", " : ""}
+                <Link href={`/category/${v.source}/${c.slug}`}>{c.name}</Link>
+              </span>
+            ))}
+          </p>
+        ) : null}
+        {v.tags.length ? (
+          <p className="info-row">
+            <span className="info-label">Tags:</span>
+            {v.tags.map((t, i) => (
+              <span key={t.slug}>
+                {i > 0 ? ", " : ""}
+                <Link href={`/search?q=${encodeURIComponent(t.name)}&src=${v.source}`}>{t.name}</Link>
+              </span>
+            ))}
+          </p>
+        ) : null}
+        {v.description ? <p className="description">{v.description}</p> : null}
+        <p className="info-row">
+          <span className="info-label">Source:</span>
+          <a href={v.sourceUrl} target="_blank" rel="noopener noreferrer">
+            Watch on {def.name} ↗
+          </a>
+        </p>
+      </div>
+      {v.related.length ? (
+        <>
+          <h2 className="section-title">Related Videos</h2>
+          <VideoGrid videos={v.related} />
+        </>
+      ) : null}
+    </>
+  );
+}
