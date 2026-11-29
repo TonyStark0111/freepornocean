@@ -272,7 +272,12 @@ export async function getVideo(source: SourceId, slug: string): Promise<AggDetai
     tags: parseNamedLinks(html, "tags"),
     sites: source === "gg" ? parseNamedLinks(html, "sites") : parseNamedLinks(html, "channels"),
     models: parseNamedLinks(html, "models"),
-    embedUrl: `${base}/embed/${embedId}`,
+    // The FREEPORN.GG watch pages deliberately play through the sister
+    // site's player (freepornvideos.xxx) — same catalogue, same video IDs,
+    // embed not domain-locked (user's choice, 2026-11-29). FreshPorno keeps
+    // its own embed.
+    embedUrl:
+      source === "gg" ? `https://www.freepornvideos.xxx/embed/${embedId}` : `${base}/embed/${embedId}`,
     sourceUrl,
     related,
   };
