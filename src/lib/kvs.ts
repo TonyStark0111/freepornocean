@@ -396,3 +396,31 @@ export function listNetwork(source: SourceId, slug: string, page: number): Promi
   const p = Math.max(1, page);
   return fetchList(sectionUrl(source, "network", slug, p), source, sectionUrl(source, "network", slug, p + 1));
 }
+
+// Member sites of a gg network: the network page carries a tags-related
+// strip — "All Network Videos" plus one chip per site in the network
+// (e.g. Reality Kings -> 8th Street Latinas, Milf Hunter, RK Prime...).
+// Many of these sites never appear in the /sites/ index. FreshPorno
+// networks are plain channels, so they have no member sites.
+export async function getNetworkSites(slug: string): Promise<NamedLink[]> {
+  const { base } = SOURCES.gg;
+  try {
+    const html = await fetchText(`${base}/networks/${slug}/`, 30 * 60_000);
+    const start = html.indexOf("tags-related");
+    if (start < 0) return [];
+    const end = html.indexOf("</div>", start);
+    const block = html.slice(start, end > start ? end : start + 20_000);
+    const out: NamedLink[] = [];
+    const seen = new Set<string>();
+    const re = /<a class="tags__item" href="https:\/\/www\.freeporn\.gg\/sites\/([a-z0-9-]+)\/" title="([^"]+)">/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(block)) !== null) {
+      if (seen.has(m[1])) continue;
+      seen.add(m[1]);
+      out.push({ slug: m[1], name: cleanText(m[2]) });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
