@@ -25,8 +25,9 @@ export const SOURCES: Record<SourceId, SourceDef> = {
   gg: { id: "gg", name: "FreePorn.GG", base: "https://www.freeporn.gg" },
   fresh: { id: "fresh", name: "FreshPorno", base: "https://freshporno.org" },
   xvid: { id: "xvid", name: "XVIDAPI", base: "https://xvidapi.com" },
+  xhamster: { id: "xhamster", name: "xHamster", base: "https://xhamster.com" },
 };
-export const SOURCE_LIST: SourceDef[] = [SOURCES.gg, SOURCES.fresh, SOURCES.xvid];
+export const SOURCE_LIST: SourceDef[] = [SOURCES.gg, SOURCES.fresh, SOURCES.xvid, SOURCES.xhamster];
 
 export type SortId = "latest" | "popular" | "top";
 export const SORTS: { id: SortId; label: string }[] = [
@@ -38,7 +39,7 @@ export function isSortId(v: string | undefined): v is SortId {
   return v === "latest" || v === "popular" || v === "top";
 }
 export function isSourceId(v: string): v is SourceId {
-  return v === "gg" || v === "fresh" || v === "xvid";
+  return v === "gg" || v === "fresh" || v === "xvid" || v === "xhamster";
 }
 
 const UA =
@@ -84,10 +85,14 @@ function first(html: string, re: RegExp): string | undefined {
 function listUrl(source: SourceId, sort: SortId, page: number): string {
   const { base } = SOURCES[source];
   if (source === "xvid") {
-    // Only the homepage (latest, page 1) is script-readable; /index-<n>/
-    // stays as the page-2+ URL in case the source ever relaxes its bot
-    // rule, but hasNext is forced off for xvid in fetchList.
+    // Listings now come from the provider API (see xvidApiList); this URL
+    // builder is only a fallback and is not used for xvid anymore.
     return page <= 1 ? `${base}/` : `${base}/index-${page}/`;
+  }
+  if (source === "xhamster") {
+    // xHamster paginates by path segment (/newest/2), not ?page=.
+    const seg = sort === "popular" ? "most-viewed" : sort === "top" ? "best" : "newest";
+    return page <= 1 ? `${base}/${seg}` : `${base}/${seg}/${page}`;
   }
   if (source === "gg") {
     const seg = sort === "popular" ? "most-popular" : sort === "top" ? "top-rated" : "latest-updates";
@@ -102,6 +107,7 @@ function searchUrl(source: SourceId, q: string, page: number): string {
   const { base } = SOURCES[source];
   const enc = encodeURIComponent(q.trim());
   if (source === "xvid") return `${base}/search/?wd=${enc}`;
+  if (source === "xhamster") return `${base}/search/${enc}`;
   if (source === "gg") {
     return page <= 1 ? `${base}/search/${enc}/relevance/` : `${base}/search/${enc}/relevance/${page}/`;
   }
@@ -112,6 +118,9 @@ function categoryUrl(source: SourceId, slug: string, page: number): string {
   const { base } = SOURCES[source];
   if (source === "xvid") {
     return page <= 1 ? `${base}/category/${slug}/` : `${base}/category/${slug}/${page}/`;
+  }
+  if (source === "xhamster") {
+    return page <= 1 ? `${base}/categories/${slug}` : `${base}/categories/${slug}/${page}`;
   }
   return page <= 1
     ? `${base}/categories/${slug}/`
@@ -199,9 +208,87 @@ function parseXvidCards(html: string): AggVideo[] {
   return out;
 }
 
+
+// --- xHamster: cards live in a JSON state blob ("videoThumbProps") --------
+
+interface XhThumb {
+  id?: number;
+  title?: string;
+  duration?: number;
+  views?: number;
+  pageURL?: string;
+  thumbURL?: string;
+}
+
+function extractJsonArray(html: string, marker: string): unknown[] | null {
+  const i = html.indexOf(marker);
+  if (i < 0) return null;
+  const start = html.indexOf("[", i);
+  if (start < 0) return null;
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  for (let j = start; j < html.length; j++) {
+    const c = html[j];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === "\\") esc = true;
+      else if (c === '"') inStr = false;
+    } else if (c === '"') inStr = true;
+    else if (c === "[") depth++;
+    else if (c === "]") {
+      depth--;
+      if (depth === 0) {
+        try {
+          const v = JSON.parse(html.slice(start, j + 1));
+          return Array.isArray(v) ? v : null;
+        } catch {
+          return null;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function fmtSeconds(total: number | undefined): string | undefined {
+  if (!total || total <= 0) return undefined;
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  return h > 0
+    ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`
+    : `${m}:${String(sec).padStart(2, "0")}`;
+}
+
+function parseXhCards(html: string): AggVideo[] {
+  const arr = extractJsonArray(html, '"videoThumbProps"') as XhThumb[] | null;
+  if (!arr) return [];
+  const out: AggVideo[] = [];
+  const seen = new Set<string>();
+  for (const it of arr) {
+    if (!it.pageURL || !it.thumbURL) continue;
+    const slug = it.pageURL.split("/videos/")[1]?.replace(/\/$/, "");
+    if (!slug || seen.has(slug)) continue;
+    seen.add(slug);
+    out.push({
+      source: "xhamster",
+      id: it.id != null ? String(it.id) : slug,
+      slug,
+      title: cleanText(it.title || slug.replace(/-/g, " ")),
+      thumb: it.thumbURL,
+      duration: fmtSeconds(it.duration),
+      views: it.views != null ? it.views.toLocaleString("en-US") : undefined,
+    });
+    if (out.length >= 48) break;
+  }
+  return out;
+}
+
 export function parseCards(html: string, source: SourceId): AggVideo[] {
   if (source === "gg") return parseGgCards(html);
   if (source === "xvid") return parseXvidCards(html);
+  if (source === "xhamster") return parseXhCards(html);
   return parseFreshCards(html);
 }
 
@@ -297,7 +384,7 @@ async function fetchList(url: string, source: SourceId, nextUrl?: string): Promi
     const html = await fetchText(url, 5 * 60_000);
     const videos = parseCards(html, source);
     let linkedNext = false;
-    if (nextUrl) {
+    if (nextUrl && source !== "xhamster") {
       const path = new URL(nextUrl).pathname;
       linkedNext = html.includes(`href="${nextUrl}"`) || html.includes(`href="${path}"`);
     }
@@ -317,6 +404,7 @@ export function searchVideos(source: SourceId, q: string, page: number): Promise
   if (!q.trim()) return Promise.resolve({ videos: [], hasNext: false });
   const p = Math.max(1, page);
   if (source === "xvid") return xvidApiList({ wd: q.trim() }, p);
+  if (source === "xhamster") return Promise.resolve({ videos: [], hasNext: false });
   return fetchList(searchUrl(source, q, p), source, searchUrl(source, q, p + 1));
 }
 
@@ -328,6 +416,34 @@ export function listCategory(source: SourceId, slug: string, page: number): Prom
 
 export async function getCategories(source: SourceId): Promise<Category[]> {
   const { base } = SOURCES[source];
+  if (source === "xhamster") {
+    try {
+      const html = await fetchText(`${base}/categories`, 60 * 60_000);
+      const out: Category[] = [];
+      const seen = new Set<string>();
+      const re = /"name":"([^"]{2,40})","thumb":"https:[^"]+","iconNamePhp":[^,]+,"iconColor":[^,]+,"url":"https:\/\/xhamster\.com\/categories\/([a-z0-9-]+)"/g;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(html)) !== null) {
+        if (seen.has(m[2])) continue;
+        seen.add(m[2]);
+        out.push({ name: cleanText(m[1]), slug: m[2] });
+        if (out.length >= 400) break;
+      }
+      if (out.length < 10) {
+        // Fallback: slugs only, prettified.
+        const re2 = /https:\/\/xhamster\.com\/categories\/([a-z0-9-]{2,40})/g;
+        while ((m = re2.exec(html)) !== null) {
+          if (seen.has(m[1])) continue;
+          seen.add(m[1]);
+          out.push({ name: m[1].replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()), slug: m[1] });
+          if (out.length >= 400) break;
+        }
+      }
+      return out;
+    } catch {
+      return [];
+    }
+  }
   if (source === "xvid") {
     // No /categories/ index is script-readable; the category list lives in
     // the homepage's browse drawer.
@@ -438,8 +554,74 @@ async function getXvidVideo(slug: string): Promise<AggDetail | null> {
   };
 }
 
+async function getXhVideo(slug: string): Promise<AggDetail | null> {
+  const { base } = SOURCES.xhamster;
+  const sourceUrl = `${base}/videos/${slug}`;
+  let html: string;
+  try {
+    html = await fetchText(sourceUrl, 30 * 60_000);
+  } catch {
+    return null;
+  }
+  // The embed code is the trailing segment of the watch slug (the whole
+  // segment for code-only URLs); xHamster embeds are a public program and
+  // are not domain-locked (verified with a foreign referer, 2026-11-29).
+  const code = slug.split("-").pop() || slug;
+  const title = cleanText(
+    first(html, /<meta property="og:title" content="([^"]+)"/) || slug.replace(/-/g, " "),
+  );
+  const thumb = first(html, /<meta property="og:image" content="([^"]+)"/) || "";
+  let description: string | undefined;
+  const descRaw = first(html, /"description":"((?:[^"\\]|\\.)*)"/);
+  if (descRaw) {
+    try {
+      description = JSON.parse(`"${descRaw}"`) as string;
+    } catch {
+      description = decodeEntities(descRaw);
+    }
+  }
+  if (!description) {
+    description = decodeEntities(first(html, /<meta name="description" content="([^"]*)"/) || "").trim() || undefined;
+  }
+  const durSec = first(html, /"duration":(\d+)/);
+  const viewsRaw = first(html, /"views":(\d+)/);
+  const cats: NamedLink[] = [];
+  const seenCat = new Set<string>();
+  const catRe = /href="https:\/\/xhamster\.com\/categories\/([a-z0-9-]+)"/g;
+  let cm: RegExpExecArray | null;
+  while ((cm = catRe.exec(html)) !== null) {
+    if (seenCat.has(cm[1])) continue;
+    seenCat.add(cm[1]);
+    cats.push({ slug: cm[1], name: cm[1].replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) });
+    if (cats.length >= 12) break;
+  }
+  const related = parseXhCards(html)
+    .filter((v) => v.slug !== slug)
+    .slice(0, 24);
+  return {
+    source: "xhamster",
+    id: code,
+    slug,
+    title,
+    thumb,
+    duration: fmtSeconds(durSec ? Number(durSec) : undefined),
+    views: viewsRaw ? Number(viewsRaw).toLocaleString("en-US") : undefined,
+    description,
+    categories: cats,
+    // Tags/models would link into FreepClone search, which xHamster can't
+    // serve (its search results are JS-only) — leave them off.
+    tags: [],
+    sites: [],
+    models: [],
+    embedUrl: `https://xhamster.com/embed/${code}`,
+    sourceUrl,
+    related,
+  };
+}
+
 export async function getVideo(source: SourceId, slug: string): Promise<AggDetail | null> {
   if (source === "xvid") return getXvidVideo(slug);
+  if (source === "xhamster") return getXhVideo(slug);
   const { base } = SOURCES[source];
   const sourceUrl = `${base}/videos/${slug}/`;
   let html: string;
@@ -570,12 +752,12 @@ async function freshChannels(): Promise<Channel[]> {
 }
 
 export function getChannels(source: SourceId): Promise<Channel[]> {
-  if (source === "xvid") return Promise.resolve([]);
+  if (source === "xvid" || source === "xhamster") return Promise.resolve([]);
   return source === "gg" ? ggChannels() : freshChannels();
 }
 
 export async function getNetworks(source: SourceId): Promise<NamedLink[]> {
-  if (source === "xvid") return [];
+  if (source === "xvid" || source === "xhamster") return [];
   if (source === "fresh") {
     const channels = await freshChannels();
     return channels

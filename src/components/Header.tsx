@@ -9,6 +9,7 @@ const NAV: { label: string; href: string; icon?: "home" | "star" }[] = [
   { label: "FREEPORN.GG", href: "/gg" },
   { label: "FRESHPORNO", href: "/fresh" },
   { label: "XVIDAPI", href: "/xvid" },
+  { label: "XHAMSTER", href: "/xhamster" },
   { label: "CATEGORIES", href: "/categories" },
 ];
 
