@@ -205,6 +205,86 @@ export function parseCards(html: string, source: SourceId): AggVideo[] {
   return parseFreshCards(html);
 }
 
+
+// --- XVIDAPI provider API ---------------------------------------------------
+// The site's HTML listing routes are bot-blocked, but its MacCMS-style
+// provide API is open: /api.php/provide/vod/?ac=list with filters
+// category=<slug> (underscore slug, e.g. big_ass), source_language=<code>
+// and wd=<query>. Pages are fixed at 100 items; the UI shows 50 per page,
+// so one API page feeds two UI pages. Posters are not in the API — they
+// are the deterministic upload18.cc poster for each movie_code.
+
+export const XVID_LANGUAGES: { code: string; name: string }[] = [
+  { code: "en", name: "English" },
+  { code: "es", name: "Spanish" },
+  { code: "pt", name: "Portuguese" },
+  { code: "fr", name: "French" },
+  { code: "ja", name: "Japanese" },
+  { code: "zh", name: "Chinese" },
+  { code: "ru", name: "Russian" },
+  { code: "hi", name: "Hindi" },
+  { code: "de", name: "German" },
+  { code: "ar", name: "Arabic" },
+  { code: "it", name: "Italian" },
+  { code: "ko", name: "Korean" },
+  { code: "pl", name: "Polish" },
+  { code: "id", name: "Indonesian" },
+];
+export function xvidLanguageName(code: string): string | undefined {
+  return XVID_LANGUAGES.find((l) => l.code === code)?.name;
+}
+
+const XVID_UI_PAGE = 50;
+
+interface XvidApiItem {
+  name?: string;
+  source_vod_name?: string;
+  movie_code?: number | string;
+  poster_url?: string | null;
+}
+
+async function xvidApiList(
+  params: { category?: string; lang?: string; wd?: string },
+  uiPage: number,
+): Promise<ListResult> {
+  const { base } = SOURCES.xvid;
+  const p = Math.max(1, uiPage);
+  const apiPage = Math.ceil(p / 2);
+  const offset = (p % 2 === 1 ? 0 : XVID_UI_PAGE);
+  const qs = new URLSearchParams({ ac: "list", pg: String(apiPage) });
+  if (params.category) qs.set("category", params.category);
+  if (params.lang) qs.set("source_language", params.lang);
+  if (params.wd) qs.set("wd", params.wd);
+  try {
+    const text = await fetchText(`${base}/api.php/provide/vod/?${qs.toString()}`, 5 * 60_000);
+    const data = JSON.parse(text) as {
+      pagecount?: number;
+      list?: XvidApiItem[];
+    };
+    const items = Array.isArray(data.list) ? data.list : [];
+    const videos: AggVideo[] = [];
+    for (const it of items.slice(offset, offset + XVID_UI_PAGE)) {
+      const code = it.movie_code != null ? String(it.movie_code) : "";
+      if (!code) continue;
+      videos.push({
+        source: "xvid",
+        id: code,
+        slug: code,
+        title: cleanText(it.name || it.source_vod_name || `Video ${code}`),
+        thumb: it.poster_url || `https://upload18.cc/video/${code}/poster.jpg`,
+      });
+    }
+    const hasNext = offset + XVID_UI_PAGE < items.length || apiPage < (data.pagecount || apiPage);
+    return { videos, hasNext };
+  } catch {
+    return { videos: [], hasNext: false };
+  }
+}
+
+export function listXvidLanguage(code: string, page: number): Promise<ListResult> {
+  return xvidApiList({ lang: code }, page);
+}
+
 // --- Public data functions ----------------------------------------------------
 
 export interface ListResult {
@@ -229,22 +309,44 @@ async function fetchList(url: string, source: SourceId, nextUrl?: string): Promi
 
 export function listVideos(source: SourceId, sort: SortId, page: number): Promise<ListResult> {
   const p = Math.max(1, page);
+  if (source === "xvid") return xvidApiList({}, p);
   return fetchList(listUrl(source, sort, p), source, listUrl(source, sort, p + 1));
 }
 
 export function searchVideos(source: SourceId, q: string, page: number): Promise<ListResult> {
   if (!q.trim()) return Promise.resolve({ videos: [], hasNext: false });
   const p = Math.max(1, page);
+  if (source === "xvid") return xvidApiList({ wd: q.trim() }, p);
   return fetchList(searchUrl(source, q, p), source, searchUrl(source, q, p + 1));
 }
 
 export function listCategory(source: SourceId, slug: string, page: number): Promise<ListResult> {
   const p = Math.max(1, page);
+  if (source === "xvid") return xvidApiList({ category: slug }, p);
   return fetchList(categoryUrl(source, slug, p), source, categoryUrl(source, slug, p + 1));
 }
 
 export async function getCategories(source: SourceId): Promise<Category[]> {
   const { base } = SOURCES[source];
+  if (source === "xvid") {
+    // No /categories/ index is script-readable; the category list lives in
+    // the homepage's browse drawer.
+    try {
+      const html = await fetchText(`${base}/`, 60 * 60_000);
+      const out: Category[] = [];
+      const seen = new Set<string>();
+      const re = /<a href="\/category\/([a-z0-9_-]+)\/" class="site-drawer__link">([^<]+)<\/a>/g;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(html)) !== null) {
+        if (seen.has(m[1])) continue;
+        seen.add(m[1]);
+        out.push({ slug: m[1], name: cleanText(m[2]) });
+      }
+      return out;
+    } catch {
+      return [];
+    }
+  }
   try {
     const html = await fetchText(`${base}/categories/`, 60 * 60_000);
     const out: Category[] = [];

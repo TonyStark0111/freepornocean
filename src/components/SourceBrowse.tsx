@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { listVideos, SORTS, isSortId, SOURCES, getChannels, getNetworks } from "@/lib/kvs";
+import { listVideos, SORTS, isSortId, SOURCES, getChannels, getNetworks, getCategories, XVID_LANGUAGES } from "@/lib/kvs";
 import type { SourceId } from "@/lib/types";
 import VideoGrid from "./VideoGrid";
 import Pager from "./Pager";
@@ -37,6 +37,36 @@ async function ProviderSections({ source }: { source: SourceId }) {
   );
 }
 
+async function XvidSections() {
+  const cats = await getCategories("xvid");
+  return (
+    <>
+      {cats.length ? (
+        <section className="prov-section">
+          <h2 className="prov-title">Categories</h2>
+          <div className="chip-row">
+            {cats.map((c) => (
+              <Link key={c.slug} href={`/category/xvid/${c.slug}`} className="chip-link">
+                {c.name}
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
+      <section className="prov-section">
+        <h2 className="prov-title">Languages</h2>
+        <div className="chip-row">
+          {XVID_LANGUAGES.map((l) => (
+            <Link key={l.code} href={`/language/xvid/${l.code}`} className="chip-link">
+              {l.name}
+            </Link>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
 export default async function SourceBrowse({
   source,
   searchParams,
@@ -51,7 +81,7 @@ export default async function SourceBrowse({
   return (
     <>
       <h1 className="page-title">{def.name}</h1>
-      <ProviderSections source={source} />
+      {source === "xvid" ? <XvidSections /> : <ProviderSections source={source} />}
       {source !== "xvid" ? (
       <div className="pill-row">
         {SORTS.map((s) => (
