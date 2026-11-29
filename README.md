@@ -1,4 +1,4 @@
-# FreepClone — KVS video aggregators
+# FreepClone — KVS videos aggregator
 
 A Next.js aggregator in the style of FreePorn.GG / FreshPorno. It hosts
 **nothing**: the catalogue and metadata are scraped live from the two
