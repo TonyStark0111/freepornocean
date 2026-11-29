@@ -109,7 +109,7 @@ function parseGgCards(html: string): AggVideo[] {
     const block = chunk.slice(0, 4000);
     const href = first(block, /href="https:\/\/www\.freeporn\.gg\/videos\/([a-z0-9-]+)\/"/);
     if (!href || seen.has(href)) continue;
-    const thumb = first(block, /data-src="(https:\/\/img\.freeporn\.gg[^"]+)"/);
+    const thumb = first(block, /(?:data-src|src)="(https:\/\/img\.freeporn\.gg[^"]+)"/);
     if (!thumb) continue;
     const id =
       first(block, /data-object_id="(\d+)"/) ||
@@ -134,7 +134,7 @@ function parseFreshCards(html: string): AggVideo[] {
     const block = chunk.slice(0, 4000);
     const href = first(block, /href="https:\/\/freshporno\.org\/videos\/([a-z0-9-]+)\/"/);
     if (!href || seen.has(href)) continue;
-    const thumb = first(block, /data-original="(https:\/\/freshporno\.org\/contents\/videos_screenshots\/[^"]+)"/);
+    const thumb = first(block, /(?:data-original|src)="(https:\/\/freshporno\.org\/contents\/videos_screenshots\/[^"]+)"/);
     if (!thumb) continue;
     const id = first(thumb, /videos_screenshots\/\d+\/(\d+)\//) || "";
     const titleAttr = first(block, /title="([^"]{3,})"/);
@@ -158,27 +158,35 @@ export interface ListResult {
   hasNext: boolean;
 }
 
-async function fetchList(url: string, source: SourceId): Promise<ListResult> {
+async function fetchList(url: string, source: SourceId, nextUrl?: string): Promise<ListResult> {
   try {
     const html = await fetchText(url, 5 * 60_000);
     const videos = parseCards(html, source);
-    return { videos, hasNext: videos.length >= 20 };
+    let linkedNext = false;
+    if (nextUrl) {
+      const path = new URL(nextUrl).pathname;
+      linkedNext = html.includes(`href="${nextUrl}"`) || html.includes(`href="${path}"`);
+    }
+    return { videos, hasNext: linkedNext || videos.length >= 20 };
   } catch {
     return { videos: [], hasNext: false };
   }
 }
 
 export function listVideos(source: SourceId, sort: SortId, page: number): Promise<ListResult> {
-  return fetchList(listUrl(source, sort, Math.max(1, page)), source);
+  const p = Math.max(1, page);
+  return fetchList(listUrl(source, sort, p), source, listUrl(source, sort, p + 1));
 }
 
 export function searchVideos(source: SourceId, q: string, page: number): Promise<ListResult> {
   if (!q.trim()) return Promise.resolve({ videos: [], hasNext: false });
-  return fetchList(searchUrl(source, q, Math.max(1, page)), source);
+  const p = Math.max(1, page);
+  return fetchList(searchUrl(source, q, p), source, searchUrl(source, q, p + 1));
 }
 
 export function listCategory(source: SourceId, slug: string, page: number): Promise<ListResult> {
-  return fetchList(categoryUrl(source, slug, Math.max(1, page)), source);
+  const p = Math.max(1, page);
+  return fetchList(categoryUrl(source, slug, p), source, categoryUrl(source, slug, p + 1));
 }
 
 export async function getCategories(source: SourceId): Promise<Category[]> {
