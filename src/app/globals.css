@@ -209,6 +209,7 @@ a:hover { text-decoration: underline; }
 }
 .pill:hover { text-decoration: none; background: #2c2c2c; }
 .pill.active { background: var(--violet); border-color: var(--violet); color: #fff; }
+button.pill { cursor: pointer; font-family: inherit; }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .more-link { font-weight: 800; font-size: 13.5px; white-space: nowrap; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }

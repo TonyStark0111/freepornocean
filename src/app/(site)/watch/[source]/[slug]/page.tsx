@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getVideo, isSourceId, SOURCES } from "@/lib/kvs";
 import VideoGrid from "@/components/VideoGrid";
+import HlsPlayer from "@/components/HlsPlayer";
 
 export const dynamic = "force-dynamic";
 
@@ -47,18 +48,22 @@ export default async function WatchPage({
           </Link>
         </div>
       ) : null}
-      <div className="player-block">
-        <div className="player-stage">
-          <iframe
-            className="player-iframe"
-            src={playerSrc}
-            title={v.title}
-            allowFullScreen
-            scrolling="no"
-            referrerPolicy="origin"
-          />
+      {v.streams?.length ? (
+        <HlsPlayer streams={v.streams} poster={v.thumb} title={v.title} />
+      ) : (
+        <div className="player-block">
+          <div className="player-stage">
+            <iframe
+              className="player-iframe"
+              src={playerSrc}
+              title={v.title}
+              allowFullScreen
+              scrolling="no"
+              referrerPolicy="origin"
+            />
+          </div>
         </div>
-      </div>
+      )}
       <h1 className="video-title">{v.title}</h1>
       <div className="chips">
         <span className="chip">{def.name}</span>

@@ -1,4 +1,4 @@
-import type { AggDetail, AggVideo, Category, NamedLink, SourceId } from "./types";
+import type { AggDetail, AggVideo, Category, NamedLink, SourceId, StreamOption } from "./types";
 
 // ---------------------------------------------------------------------------
 // Live scraper for two KVS (Kernel Video Sharing) tube sites, plus
@@ -598,6 +598,30 @@ async function getXhVideo(slug: string): Promise<AggDetail | null> {
   const related = parseXhCards(html)
     .filter((v) => v.slug !== slug)
     .slice(0, 24);
+  // xHamster's embed is a click-out referral poster (browser-verified
+  // 2026-11-29: every Play click opens the xHamster page in a new tab), so
+  // playback uses the direct HLS stream printed on the video page instead.
+  // Its token is hash+expiry only (no network binding) — verified playing
+  // from a different network than the one that fetched the page. The page
+  // prints a template URL with a _TPL_ placeholder; the multi= list in the
+  // same URL names the available quality labels.
+  let streams: StreamOption[] | undefined;
+  const tplRaw =
+    first(html, /(https:\/\/video-nss\.xhcdn\.com\/[^\s"']+?\.m3u8)/) ||
+    first(html.replace(/\\\//g, "/"), /(https:\/\/video-nss\.xhcdn\.com\/[^\s"']+?\.m3u8)/);
+  if (tplRaw && tplRaw.includes("_TPL_")) {
+    const multi = /multi=([^/]+)/.exec(tplRaw)?.[1] ?? "";
+    const seenQ = new Set<string>();
+    const opts: StreamOption[] = [];
+    for (const part of multi.split(",")) {
+      const label = part.split(":")[1]?.trim();
+      if (!label || !/^\d+p$/.test(label) || seenQ.has(label)) continue;
+      seenQ.add(label);
+      opts.push({ label, url: tplRaw.replace("_TPL_", label) });
+    }
+    opts.sort((a, b) => parseInt(a.label) - parseInt(b.label));
+    if (opts.length) streams = opts;
+  }
   return {
     source: "xhamster",
     id: code,
@@ -608,6 +632,7 @@ async function getXhVideo(slug: string): Promise<AggDetail | null> {
     views: viewsRaw ? Number(viewsRaw).toLocaleString("en-US") : undefined,
     description,
     categories: cats,
+    streams,
     // Tags/models would link into FreepClone search, which xHamster can't
     // serve (its search results are JS-only) — leave them off.
     tags: [],

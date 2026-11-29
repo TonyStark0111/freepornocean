@@ -15,6 +15,11 @@ export interface NamedLink {
   slug: string;
 }
 
+export interface StreamOption {
+  label: string;
+  url: string;
+}
+
 export interface AggDetail extends AggVideo {
   description?: string;
   categories: NamedLink[];
@@ -23,6 +28,7 @@ export interface AggDetail extends AggVideo {
   models: NamedLink[];
   embedUrl: string;
   altEmbedUrl?: string;
+  streams?: StreamOption[];
   sourceUrl: string;
   related: AggVideo[];
 }
