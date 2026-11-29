@@ -387,8 +387,10 @@ function sectionUrl(
   const { base } = SOURCES[source];
   const tail = page <= 1 ? "" : `${page}/`;
   if (source === "gg") {
-    // gg sites & networks support KVS sort segments; latest is the bare URL.
-    const seg = sort === "popular" ? "most-popular/" : sort === "top" ? "top-rated/" : "";
+    // gg sites & networks support KVS sort segments. NOTE: the bare network
+    // URL is NOT latest — freeporn.gg serves Most Popular order there; the
+    // real latest is the latest-updates/ segment (verified by video order).
+    const seg = sort === "popular" ? "most-popular/" : sort === "top" ? "top-rated/" : "latest-updates/";
     const root = section === "channel" ? `${base}/sites/${slug}/` : `${base}/networks/${slug}/`;
     return `${root}${seg}${tail}`;
   }
