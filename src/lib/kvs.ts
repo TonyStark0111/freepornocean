@@ -210,7 +210,7 @@ export async function getCategories(source: SourceId): Promise<Category[]> {
   }
 }
 
-function parseNamedLinks(html: string, kind: "categories" | "tags" | "models" | "sites"): NamedLink[] {
+function parseNamedLinks(html: string, kind: "categories" | "tags" | "models" | "sites" | "channels"): NamedLink[] {
   const out: NamedLink[] = [];
   const seen = new Set<string>();
   const re = new RegExp(`<a[^>]+href="[^"]*\\/${kind}\\/([a-z0-9-]+)\\/"[^>]*>([\\s\\S]*?)<\\/a>`, "g");
@@ -270,7 +270,7 @@ export async function getVideo(source: SourceId, slug: string): Promise<AggDetai
     description: description || undefined,
     categories: parseNamedLinks(html, "categories"),
     tags: parseNamedLinks(html, "tags"),
-    sites: parseNamedLinks(html, "sites"),
+    sites: source === "gg" ? parseNamedLinks(html, "sites") : parseNamedLinks(html, "channels"),
     models: parseNamedLinks(html, "models"),
     embedUrl: `${base}/embed/${embedId}`,
     sourceUrl,
@@ -278,19 +278,24 @@ export async function getVideo(source: SourceId, slug: string): Promise<AggDetai
   };
 }
 
-// --- Channels (KVS "sites") & Networks — FreePorn.GG only -------------------
-// FreshPorno has no /sites/ or /networks/ sections (both 404 there).
-// The gg /sites/ page is a set of per-channel headline blocks
-// ("<h2>NAME</h2> ... See All N Videos"); networks are a strip of
-// sites__item anchors carried on gg pages (there is no /networks/ index).
+// --- Channels & Networks, per source ----------------------------------------
+// FreePorn.GG: channels are its KVS "sites" (/sites/<slug>/, no /channels/
+// engine page) and networks are /networks/<slug>/ (no index page — the names
+// come from the sites__item strip carried on gg pages).
+// FreshPorno: channels are real KVS channels (/channels/<slug>/, 370+ of
+// them, with logos + counts); it has no separate networks section — the
+// networks are simply the channels whose name ends in "Network".
 
 export interface Channel {
   name: string;
   slug: string;
   count?: string;
+  logo?: string;
 }
 
-export async function getChannels(): Promise<Channel[]> {
+const JUNK_SITE_SLUGS = new Set(["title-az", "title-za", "top-rated", "total-videos"]);
+
+async function ggChannels(): Promise<Channel[]> {
   const { base } = SOURCES.gg;
   try {
     const html = await fetchText(`${base}/sites/`, 60 * 60_000);
@@ -306,12 +311,11 @@ export async function getChannels(): Promise<Channel[]> {
       out.push({ name: cleanText(m[1]), slug: m[2], count: m[3] });
     }
     // Then the plain A-Z list on the same page (no counts there).
-    const junk = new Set(["title-az", "title-za", "top-rated", "total-videos"]);
     const re2 = /<a[^>]+href="https:\/\/www\.freeporn\.gg\/sites\/([a-z0-9-]+)\/"[^>]*>([^<]+)<\/a>/g;
     while ((m = re2.exec(html)) !== null) {
       const slug = m[1];
       const name = cleanText(m[2]);
-      if (!name || name.length > 40 || seen.has(slug) || junk.has(slug)) continue;
+      if (!name || name.length > 40 || seen.has(slug) || JUNK_SITE_SLUGS.has(slug)) continue;
       seen.add(slug);
       out.push({ name, slug });
     }
@@ -321,7 +325,40 @@ export async function getChannels(): Promise<Channel[]> {
   }
 }
 
-export async function getNetworks(): Promise<NamedLink[]> {
+async function freshChannels(): Promise<Channel[]> {
+  const { base } = SOURCES.fresh;
+  try {
+    const html = await fetchText(`${base}/channels/`, 60 * 60_000);
+    const out: Channel[] = [];
+    const seen = new Set<string>();
+    for (const block of html.split('<div class="page-content item">').slice(1)) {
+      const link = block.match(/<a[^>]+title="([^"]+)"[^>]+href="https:\/\/freshporno\.org\/channels\/([a-z0-9-]+)\/"|<a[^>]+href="https:\/\/freshporno\.org\/channels\/([a-z0-9-]+)\/"[^>]+title="([^"]+)"/);
+      if (!link) continue;
+      const name = cleanText(link[1] || link[4] || "");
+      const slug = link[2] || link[3];
+      if (!slug || seen.has(slug)) continue;
+      seen.add(slug);
+      const logo = block.match(/data-original="(https:\/\/freshporno\.org\/contents\/content_sources\/[^"]+)"/)?.[1];
+      const count = block.match(/all-videos">(?:<i[^>]*><\/i>)?\s*([\d,]+)\s*Videos/)?.[1];
+      out.push({ name: name || slug, slug, count, logo });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export function getChannels(source: SourceId): Promise<Channel[]> {
+  return source === "gg" ? ggChannels() : freshChannels();
+}
+
+export async function getNetworks(source: SourceId): Promise<NamedLink[]> {
+  if (source === "fresh") {
+    const channels = await freshChannels();
+    return channels
+      .filter((c) => /network/i.test(c.name))
+      .map((c) => ({ slug: c.slug, name: c.name }));
+  }
   const { base } = SOURCES.gg;
   try {
     const html = await fetchText(`${base}/sites/`, 60 * 60_000);
@@ -340,22 +377,22 @@ export async function getNetworks(): Promise<NamedLink[]> {
   }
 }
 
-function channelUrl(slug: string, page: number): string {
-  const { base } = SOURCES.gg;
-  return page <= 1 ? `${base}/sites/${slug}/` : `${base}/sites/${slug}/${page}/`;
+function sectionUrl(source: SourceId, section: "channel" | "network", slug: string, page: number): string {
+  const { base } = SOURCES[source];
+  const tail = page <= 1 ? "" : `${page}/`;
+  if (source === "gg") {
+    return section === "channel" ? `${base}/sites/${slug}/${tail}` : `${base}/networks/${slug}/${tail}`;
+  }
+  // FreshPorno: channels and networks both live under /channels/<slug>/.
+  return `${base}/channels/${slug}/${tail}`;
 }
 
-function networkUrl(slug: string, page: number): string {
-  const { base } = SOURCES.gg;
-  return page <= 1 ? `${base}/networks/${slug}/` : `${base}/networks/${slug}/${page}/`;
-}
-
-export function listChannel(slug: string, page: number): Promise<ListResult> {
+export function listChannel(source: SourceId, slug: string, page: number): Promise<ListResult> {
   const p = Math.max(1, page);
-  return fetchList(channelUrl(slug, p), "gg", channelUrl(slug, p + 1));
+  return fetchList(sectionUrl(source, "channel", slug, p), source, sectionUrl(source, "channel", slug, p + 1));
 }
 
-export function listNetwork(slug: string, page: number): Promise<ListResult> {
+export function listNetwork(source: SourceId, slug: string, page: number): Promise<ListResult> {
   const p = Math.max(1, page);
-  return fetchList(networkUrl(slug, p), "gg", networkUrl(slug, p + 1));
+  return fetchList(sectionUrl(source, "network", slug, p), source, sectionUrl(source, "network", slug, p + 1));
 }

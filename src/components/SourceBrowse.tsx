@@ -1,8 +1,41 @@
 import Link from "next/link";
-import { listVideos, SORTS, isSortId, SOURCES } from "@/lib/kvs";
+import { listVideos, SORTS, isSortId, SOURCES, getChannels, getNetworks } from "@/lib/kvs";
 import type { SourceId } from "@/lib/types";
 import VideoGrid from "./VideoGrid";
 import Pager from "./Pager";
+
+async function ProviderSections({ source }: { source: SourceId }) {
+  const [channels, networks] = await Promise.all([getChannels(source), getNetworks(source)]);
+  return (
+    <>
+      {channels.length ? (
+        <section className="prov-section">
+          <h2 className="prov-title">Channels</h2>
+          <div className="chip-row">
+            {channels.map((c) => (
+              <Link key={c.slug} href={`/channel/${source}/${c.slug}`} className="chip-link">
+                {c.name}
+                {c.count ? <span className="chip-count">{c.count}</span> : null}
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {networks.length ? (
+        <section className="prov-section">
+          <h2 className="prov-title">Networks</h2>
+          <div className="chip-row">
+            {networks.map((n) => (
+              <Link key={n.slug} href={`/network/${source}/${n.slug}`} className="chip-link">
+                {n.name}
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
+    </>
+  );
+}
 
 export default async function SourceBrowse({
   source,
@@ -18,6 +51,7 @@ export default async function SourceBrowse({
   return (
     <>
       <h1 className="page-title">{def.name}</h1>
+      <ProviderSections source={source} />
       <div className="pill-row">
         {SORTS.map((s) => (
           <Link

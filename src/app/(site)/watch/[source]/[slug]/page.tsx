@@ -52,11 +52,7 @@ export default async function WatchPage({
             {v.sites.map((site, i) => (
               <span key={site.slug}>
                 {i > 0 ? ", " : ""}
-                {v.source === "gg" ? (
-                  <Link href={`/channel/${site.slug}`}>{site.name}</Link>
-                ) : (
-                  site.name
-                )}
+                <Link href={`/channel/${v.source}/${site.slug}`}>{site.name}</Link>
               </span>
             ))}
           </p>
