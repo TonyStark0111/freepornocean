@@ -31,7 +31,6 @@ export default async function SearchPage({
       <Link href={`/search?q=${enc}&src=fresh`} className={`pill${src === "fresh" ? " active" : ""}`}>{SOURCES.fresh.name}</Link>
       <Link href={`/search?q=${enc}&src=xvid`} className={`pill${src === "xvid" ? " active" : ""}`}>{SOURCES.xvid.name}</Link>
       <Link href={`/search?q=${enc}&src=xhamster`} className={`pill${src === "xhamster" ? " active" : ""}`}>{SOURCES.xhamster.name}</Link>
-      <Link href={`/search?q=${enc}&src=porndos`} className={`pill${src === "porndos" ? " active" : ""}`}>{SOURCES.porndos.name}</Link>
     </div>
   );
   if (src) {
@@ -49,7 +48,7 @@ export default async function SearchPage({
       </>
     );
   }
-  const [gg, fresh, xvid, xhamster, porndos] = await Promise.all([searchVideos("gg", q, 1), searchVideos("fresh", q, 1), searchVideos("xvid", q, 1), searchVideos("xhamster", q, 1), searchVideos("porndos", q, 1)]);
+  const [gg, fresh, xvid, xhamster] = await Promise.all([searchVideos("gg", q, 1), searchVideos("fresh", q, 1), searchVideos("xvid", q, 1), searchVideos("xhamster", q, 1)]);
   return (
     <>
       <h1 className="page-title">Search: {q}</h1>
@@ -74,11 +73,6 @@ export default async function SearchPage({
         {xhamster.videos.length ? <Link className="more-link" href={`/search?q=${enc}&src=xhamster`}>See all »</Link> : null}
       </div>
       {xhamster.videos.length ? <VideoGrid videos={xhamster.videos.slice(0, 24)} /> : <p className="empty">No results.</p>}
-      <div className="section-head">
-        <h2 className="section-title">{SOURCES.porndos.name}</h2>
-        {porndos.videos.length ? <Link className="more-link" href={`/search?q=${enc}&src=porndos`}>See all »</Link> : null}
-      </div>
-      {porndos.videos.length ? <VideoGrid videos={porndos.videos.slice(0, 24)} /> : <p className="empty">No results.</p>}
     </>
   );
 }
