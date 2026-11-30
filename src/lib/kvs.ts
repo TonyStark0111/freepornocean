@@ -443,11 +443,61 @@ async function searchXh(q: string, page: number): Promise<ListResult> {
   }
 }
 
+// Mirror of parseGgCards for freepornvideos.xxx pages: same KVS card
+// markup, but hrefs are /videos/<id>/<slug>/ and thumbs live on
+// img.freepornvideos.xxx. Cards keep source "gg" and the plain slug, so
+// watch pages resolve exactly like normal GG cards.
+function parseGgMirrorCards(html: string): AggVideo[] {
+  const out: AggVideo[] = [];
+  const seen = new Set<string>();
+  for (const chunk of html.split('<div class="item">').slice(1)) {
+    const block = chunk.slice(0, 4000);
+    const href = first(block, /href="https:\/\/www\.freepornvideos\.xxx\/videos\/\d+\/([a-z0-9-]+)\//);
+    if (!href || seen.has(href)) continue;
+    const thumb = first(block, /(?:data-src|src)="(https:\/\/img\.freepornvideos\.xxx[^"]+)"/);
+    if (!thumb) continue;
+    const id = first(block, /data-object_id="(\d+)"/) || "";
+    const strong = first(block, /<strong class="title">([\s\S]*?)<\/strong>/);
+    const titleAttr = first(block, /title="([^"]{3,})"/);
+    const title = cleanText(strong || titleAttr || href.replace(/-/g, " "));
+    const durRaw = first(block, /<span class="duration">([\s\S]*?)<\/span>/);
+    const duration = durRaw ? cleanText(durRaw).replace(/^Full Video\s*/i, "") : undefined;
+    seen.add(href);
+    out.push({ source: "gg", id, slug: href, title, thumb, duration: duration || undefined });
+    if (out.length >= 48) break;
+  }
+  return out;
+}
+
+async function searchGg(q: string, page: number): Promise<ListResult> {
+  const primary = await fetchList(searchUrl("gg", q, page), "gg", searchUrl("gg", q, page + 1));
+  if (primary.videos.length) return primary;
+  // freeporn.gg's Cloudflare treats its /search/ path strictly and can
+  // refuse it to our server (seen live on Netlify 2026-11-30: GG search
+  // empty while every other source worked, and the same code worked
+  // locally). The sister site freepornvideos.xxx runs the same KVS
+  // search over the same catalogue, so fall back to it — GG search
+  // should never read as empty while the catalogue is up.
+  const enc = encodeURIComponent(q.trim());
+  const url =
+    page <= 1
+      ? `https://www.freepornvideos.xxx/search/${enc}/relevance/`
+      : `https://www.freepornvideos.xxx/search/${enc}/relevance/${page}/`;
+  try {
+    const html = await fetchText(url, 5 * 60_000);
+    const videos = parseGgMirrorCards(html);
+    return videos.length ? { videos, hasNext: videos.length >= 20 } : primary;
+  } catch {
+    return primary;
+  }
+}
+
 export function searchVideos(source: SourceId, q: string, page: number): Promise<ListResult> {
   if (!q.trim()) return Promise.resolve({ videos: [], hasNext: false });
   const p = Math.max(1, page);
   if (source === "xvid") return xvidApiList({ wd: q.trim() }, p);
   if (source === "xhamster") return searchXh(q, p);
+  if (source === "gg") return searchGg(q, p);
   return fetchList(searchUrl(source, q, p), source, searchUrl(source, q, p + 1));
 }
 
