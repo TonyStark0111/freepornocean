@@ -35,6 +35,7 @@ export default function CategoriesPage() {
       <CategorySection source="gg" />
       <CategorySection source="fresh" />
       <CategorySection source="xhamster" />
+      <CategorySection source="porndos" />
     </>
   );
 }
