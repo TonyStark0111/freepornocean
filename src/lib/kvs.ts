@@ -43,6 +43,8 @@ export function isSortId(v: string | undefined): v is SortId {
 // URL is the Trending order, and Latest / Most Popular / Top Rated are
 // path segments (/newest, /most-viewed, /best) that paginate by path too.
 // Verified 2026-11-30: all four give different orderings, 46/page.
+// (This comment also re-triggers the Netlify deploy, which missed the
+// first push of the sort pills.)
 export type XhCatSort = "trending" | "latest" | "popular" | "top";
 export const XH_CAT_SORTS: { id: XhCatSort; label: string }[] = [
   { id: "trending", label: "Trending" },
