@@ -434,9 +434,27 @@ export function searchVideos(source: SourceId, q: string, page: number): Promise
   return fetchList(searchUrl(source, q, p), source, searchUrl(source, q, p + 1));
 }
 
+async function listCategoryXh(slug: string, page: number): Promise<ListResult> {
+  const url = categoryUrl("xhamster", slug, page);
+  try {
+    let html = await fetchText(url, 5 * 60_000);
+    // Same intermittent shell as search: bust and retry once so a shell
+    // doesn't read as an empty category (and sit in the cache for 5 min).
+    if (!html.includes("videoThumbProps") && html.length < 60_000) {
+      cache.delete(url);
+      html = await fetchText(url, 5 * 60_000);
+    }
+    const videos = parseXhCards(html);
+    return { videos, hasNext: videos.length >= 20 };
+  } catch {
+    return { videos: [], hasNext: false };
+  }
+}
+
 export function listCategory(source: SourceId, slug: string, page: number): Promise<ListResult> {
   const p = Math.max(1, page);
   if (source === "xvid") return xvidApiList({ category: slug }, p);
+  if (source === "xhamster") return listCategoryXh(slug, p);
   return fetchList(categoryUrl(source, slug, p), source, categoryUrl(source, slug, p + 1));
 }
 
