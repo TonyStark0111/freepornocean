@@ -111,7 +111,12 @@ function searchUrl(source: SourceId, q: string, page: number): string {
   const { base } = SOURCES[source];
   const enc = encodeURIComponent(q.trim());
   if (source === "xvid") return `${base}/search/?wd=${enc}`;
-  if (source === "xhamster") return `${base}/search/${enc}`;
+  if (source === "xhamster") {
+    // xHamster search DOES server-render its results (46/page, with a
+    // "searchResult" state block) and paginates with ?page= — unlike its
+    // listings, which paginate by path. Verified 2026-11-30.
+    return page <= 1 ? `${base}/search/${enc}` : `${base}/search/${enc}?page=${page}`;
+  }
   if (source === "gg") {
     return page <= 1 ? `${base}/search/${enc}/relevance/` : `${base}/search/${enc}/relevance/${page}/`;
   }
@@ -404,11 +409,28 @@ export function listVideos(source: SourceId, sort: SortId, page: number): Promis
   return fetchList(listUrl(source, sort, p), source, listUrl(source, sort, p + 1));
 }
 
+async function searchXh(q: string, page: number): Promise<ListResult> {
+  const url = searchUrl("xhamster", q, page);
+  try {
+    let html = await fetchText(url, 5 * 60_000);
+    // Same intermittent ~34 KB shell as the video pages: bust and retry
+    // once so a shell doesn't read as "no results".
+    if (!html.includes("videoThumbProps") && html.length < 60_000) {
+      cache.delete(url);
+      html = await fetchText(url, 5 * 60_000);
+    }
+    const videos = parseXhCards(html);
+    return { videos, hasNext: videos.length >= 20 };
+  } catch {
+    return { videos: [], hasNext: false };
+  }
+}
+
 export function searchVideos(source: SourceId, q: string, page: number): Promise<ListResult> {
   if (!q.trim()) return Promise.resolve({ videos: [], hasNext: false });
   const p = Math.max(1, page);
   if (source === "xvid") return xvidApiList({ wd: q.trim() }, p);
-  if (source === "xhamster") return Promise.resolve({ videos: [], hasNext: false });
+  if (source === "xhamster") return searchXh(q, p);
   return fetchList(searchUrl(source, q, p), source, searchUrl(source, q, p + 1));
 }
 
@@ -687,8 +709,7 @@ async function getXhVideo(slug: string): Promise<AggDetail | null> {
     description,
     categories: cats,
     streams,
-    // Tags/models would link into FreepClone search, which xHamster can't
-    // serve (its search results are JS-only) — leave them off.
+    // Tags/models aren't parsed from xHamster pages — leave them off.
     tags: [],
     sites: [],
     models: [],
