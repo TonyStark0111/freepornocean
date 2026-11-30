@@ -38,6 +38,21 @@ export const SORTS: { id: SortId; label: string }[] = [
 export function isSortId(v: string | undefined): v is SortId {
   return v === "latest" || v === "popular" || v === "top";
 }
+
+// xHamster category pages have their own four-way sort: the base category
+// URL is the Trending order, and Latest / Most Popular / Top Rated are
+// path segments (/newest, /most-viewed, /best) that paginate by path too.
+// Verified 2026-11-30: all four give different orderings, 46/page.
+export type XhCatSort = "trending" | "latest" | "popular" | "top";
+export const XH_CAT_SORTS: { id: XhCatSort; label: string }[] = [
+  { id: "trending", label: "Trending" },
+  { id: "latest", label: "Latest" },
+  { id: "popular", label: "Most Popular" },
+  { id: "top", label: "Top Rated" },
+];
+export function isXhCatSort(v: string | undefined): v is XhCatSort {
+  return v === "trending" || v === "latest" || v === "popular" || v === "top";
+}
 export function isSourceId(v: string): v is SourceId {
   return v === "gg" || v === "fresh" || v === "xvid" || v === "xhamster";
 }
@@ -434,8 +449,10 @@ export function searchVideos(source: SourceId, q: string, page: number): Promise
   return fetchList(searchUrl(source, q, p), source, searchUrl(source, q, p + 1));
 }
 
-async function listCategoryXh(slug: string, page: number): Promise<ListResult> {
-  const url = categoryUrl("xhamster", slug, page);
+async function listCategoryXh(slug: string, page: number, sort: XhCatSort): Promise<ListResult> {
+  const { base } = SOURCES.xhamster;
+  const seg = sort === "latest" ? "/newest" : sort === "popular" ? "/most-viewed" : sort === "top" ? "/best" : "";
+  const url = page <= 1 ? `${base}/categories/${slug}${seg}` : `${base}/categories/${slug}${seg}/${page}`;
   try {
     let html = await fetchText(url, 5 * 60_000);
     // Same intermittent shell as search: bust and retry once so a shell
@@ -451,10 +468,10 @@ async function listCategoryXh(slug: string, page: number): Promise<ListResult> {
   }
 }
 
-export function listCategory(source: SourceId, slug: string, page: number): Promise<ListResult> {
+export function listCategory(source: SourceId, slug: string, page: number, xhSort: XhCatSort = "trending"): Promise<ListResult> {
   const p = Math.max(1, page);
   if (source === "xvid") return xvidApiList({ category: slug }, p);
-  if (source === "xhamster") return listCategoryXh(slug, p);
+  if (source === "xhamster") return listCategoryXh(slug, p, xhSort);
   return fetchList(categoryUrl(source, slug, p), source, categoryUrl(source, slug, p + 1));
 }
 
