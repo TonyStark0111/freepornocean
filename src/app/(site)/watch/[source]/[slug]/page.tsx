@@ -5,6 +5,7 @@ import { getVideo, isSourceId, SOURCES } from "@/lib/kvs";
 import { adBlockEnabled } from "@/lib/adblock";
 import VideoGrid from "@/components/VideoGrid";
 import HlsPlayer from "@/components/HlsPlayer";
+import TgWatchBar from "@/components/TgWatchBar";
 
 export const dynamic = "force-dynamic";
 
@@ -73,6 +74,7 @@ export default async function WatchPage({
               src={playerSrc}
               title={v.title}
               allowFullScreen
+              allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
               scrolling="no"
               referrerPolicy="origin"
               sandbox={noSandbox ? undefined : "allow-scripts allow-same-origin allow-presentation"}
@@ -80,6 +82,7 @@ export default async function WatchPage({
           </div>
         </div>
       )}
+      <TgWatchBar />
       <h1 className="video-title">{v.title}</h1>
       <div className="chips">
         <span className="chip">{def.name}</span>

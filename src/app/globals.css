@@ -140,6 +140,16 @@ a:hover { text-decoration: underline; }
 .player-stage { position: relative; aspect-ratio: 16/9; background: #000; border-radius: 6px; overflow: hidden; }
 .player-video, .player-iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .player-empty { background: var(--panel); color: #eee; padding: 40px 16px; text-align: center; border-radius: 6px; }
+/* Telegram Mini App theater mode: Telegram's WebView ignores the
+   player's own fullscreen button, so the watch page's Fullscreen pill
+   (TgWatchBar, Telegram-only) requests Telegram fullscreen and adds
+   .tg-theater — the stage is pinned over the whole viewport and the
+   bar floats in the corner as the Exit button. z-index stays below
+   the age gate (1000). Inert outside Telegram. */
+html.tg-theater body { overflow: hidden; }
+html.tg-theater .player-stage { position: fixed; inset: 0; z-index: 900; aspect-ratio: auto; border-radius: 0; }
+html.tg-theater .tg-watchbar { position: fixed; right: 10px; bottom: calc(10px + var(--tg-safe-area-inset-bottom, 0px)); z-index: 950; margin: 0; }
+.tg-hint { align-self: center; font-size: 13px; font-weight: 700; color: #ffb3b3; }
 .source-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .source-label { font-weight: 800; font-size: 14px; color: #fff; }
 .source-pill {
