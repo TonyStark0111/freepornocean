@@ -30,9 +30,17 @@ export default async function WatchPage({
   const def = SOURCES[v.source];
   const usePlayer2 = searchParams.player === "2" && Boolean(v.altEmbedUrl);
   const rawPlayerSrc = usePlayer2 ? (v.altEmbedUrl as string) : v.embedUrl;
-  // Embed players load through the ad-blocking player proxy
-  // (/api/player), which cleans the embed page before it is served.
-  const playerSrc = `/api/player?u=${encodeURIComponent(rawPlayerSrc)}`;
+  // Only FreePornVideos embeds load through the ad-blocking player
+  // proxy (/api/player): their file links work from any network, so
+  // the cleaned player plays. FreePorn.GG and FreshPorno mint file
+  // links that only work for whoever fetched the embed page, so
+  // proxying them breaks playback ("video file not found") — they
+  // load direct instead, still sandboxed against popups. upload18
+  // (XVIDAPI) also loads direct and must NOT be sandboxed: its
+  // player detects the sandbox and refuses to play.
+  const proxied = /freepornvideos\.xxx/.test(rawPlayerSrc);
+  const playerSrc = proxied ? `/api/player?u=${encodeURIComponent(rawPlayerSrc)}` : rawPlayerSrc;
+  const noSandbox = /upload18\.net/.test(rawPlayerSrc);
   return (
     <>
       {v.altEmbedUrl ? (
@@ -63,7 +71,7 @@ export default async function WatchPage({
               allowFullScreen
               scrolling="no"
               referrerPolicy="origin"
-              sandbox="allow-scripts allow-same-origin allow-presentation"
+              sandbox={noSandbox ? undefined : "allow-scripts allow-same-origin allow-presentation"}
             />
           </div>
         </div>
