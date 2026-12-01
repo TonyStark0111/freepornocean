@@ -15,7 +15,6 @@ database, no API keys.
 | `fresh`   | FreshPorno  | https://freshporno.org |
 | `xvid`    | XVIDAPI     | https://xvidapi.com — ~6.6M videos via its open data API; 64 categories, 14 languages |
 | `xhamster`| xHamster    | https://xhamster.com — listings, search and 387 categories scraped from its server-rendered pages |
-| `kai`     | PornKai     | https://pornkai.com — a search-engine aggregator over other tubes (XVideos, TXXX, Pornhub, xHamster, PornL, Upornia); every listing is a single-page /videos?q= result set of 120 videos, and its categories are those q terms |
 
 ## Playback
 
@@ -28,12 +27,6 @@ database, no API keys.
   never actually play, so the watch page plays the direct HLS stream
   printed on the video page instead, with quality pills (144p–1080p,
   default 480p).
-- **PornKai** — the origin tube's official embed, taken from the
-  video's /view page (XVideos, TXXX, Pornhub, PornL, Upornia).
-  xHamster-origin videos are the exception: their partner embed only
-  clicks out to xHamster, so they play in FreepClone's own player
-  instead, through the same direct-HLS pipeline as the xHamster
-  source.
 
 ## Ad-blocking player system
 
@@ -65,7 +58,6 @@ behave differently:
 | Player 1 · FreePornVideos | **Full** — proxied + cleaned (its file links work from any network) |
 | Player 2 · FreePorn.GG | Popups only — its `get_file` links work only for the network that fetched the embed page, so proxying breaks playback ("video file not found"); it loads direct, still sandboxed |
 | FreshPorno | Popups only — same file-link binding as FreePorn.GG; loads direct, still sandboxed (its pre-roll remains) |
-| PornKai | Popups only — origin embeds load direct, still sandboxed (xHamster-origin videos use the own player, no ads) |
 | XVIDAPI (upload18) | None — the player detects sandboxing and refuses to play, so it loads direct with no sandbox |
 | xHamster | Not needed — own player, no ads |
 

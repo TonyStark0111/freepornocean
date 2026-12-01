@@ -1,4 +1,4 @@
-export type SourceId = "gg" | "fresh" | "xvid" | "xhamster" | "kai";
+export type SourceId = "gg" | "fresh" | "xvid" | "xhamster";
 
 export interface AggVideo {
   source: SourceId;
