@@ -316,18 +316,23 @@ function parseXhCards(html: string): AggVideo[] {
 // anchor (the video's slug is PornKai's own key), the poster as the
 // img src (on the origin tube's CDN), the duration in a
 // thumbnail_video_length div and the title in the thumbnail_title
-// anchor. Verified against live pages 2026-12-01.
+// anchor. NOTE: in the raw server HTML the img src is SINGLE-quoted
+// (src='...') — a rendered DOM normalises it to double quotes, which
+// is how the first version of this parser came to expect the wrong
+// form and find no cards at all on the live site. All attribute
+// matches here are quote-agnostic. Verified against the raw response
+// (Wayback capture) and live pages 2026-12-01.
 function parseKaiCards(html: string): AggVideo[] {
   const out: AggVideo[] = [];
   const seen = new Set<string>();
   for (const chunk of html.split('<div class="thumbnail">').slice(1)) {
     const block = chunk.slice(0, 6000);
-    const key = first(block, /href="\/view\?key=([A-Za-z0-9_-]+)"/);
+    const key = first(block, /href=["']\/view\?key=([A-Za-z0-9_-]+)["']/);
     if (!key || seen.has(key)) continue;
-    const thumb = first(block, /<img[^>]+src="(https:[^"]+)"/);
+    const thumb = first(block, /<img[^>]+src=["'](https:[^"']+)["']/);
     if (!thumb) continue;
     const titleRaw = first(block, /thumbnail_title[^>]*>([\s\S]*?)<\/a>/);
-    const alt = first(block, /<img[^>]+alt="([^"]{3,})"/);
+    const alt = first(block, /<img[^>]+alt=["']([^"']{3,})["']/);
     const title = cleanText(titleRaw || alt || key);
     const duration = first(block, /thumbnail_video_length">[\s\S]{0,80}?(\d{1,2}:\d{2}(?::\d{2})?)/);
     seen.add(key);
@@ -451,14 +456,28 @@ async function fetchList(url: string, source: SourceId, nextUrl?: string): Promi
 // full result set (120 cards) and further pages exist only behind a
 // JavaScript "Load More" button — there is no page-2 URL. So page 1
 // returns everything and later pages are empty.
+// PornKai refuses a large share of individual server-side requests
+// (connection resets, error pages) while the next attempt succeeds —
+// seen live 2026-12-01: the homepage fetch behind the category chips
+// worked while the listing fetch in the same page render came back
+// empty. So retry with a cache bust between attempts, and only accept
+// a response that actually contains cards.
 async function kaiFetchList(url: string, page: number): Promise<ListResult> {
   if (page > 1) return { videos: [], hasNext: false };
-  try {
-    const html = await fetchText(url, 5 * 60_000);
-    return { videos: parseKaiCards(html), hasNext: false };
-  } catch {
-    return { videos: [], hasNext: false };
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) {
+      cache.delete(url);
+      await new Promise((r) => setTimeout(r, 700 * attempt));
+    }
+    try {
+      const html = await fetchText(url, 5 * 60_000);
+      const videos = parseKaiCards(html);
+      if (videos.length) return { videos, hasNext: false };
+    } catch {
+      // fall through to the next attempt
+    }
   }
+  return { videos: [], hasNext: false };
 }
 
 export function listVideos(source: SourceId, sort: SortId, page: number): Promise<ListResult> {
@@ -622,7 +641,12 @@ export async function getCategories(source: SourceId): Promise<Category[]> {
     // category list as q anchors. The category route resolves the term
     // back through listCategory, which fetches the same q URL.
     try {
-      const html = await fetchText(`${base}/`, 60 * 60_000);
+      let html = await fetchText(`${base}/`, 60 * 60_000);
+      if (!html.includes("/videos?q=")) {
+        // Intermittent refusal page — bust and retry once.
+        cache.delete(`${base}/`);
+        html = await fetchText(`${base}/`, 60 * 60_000);
+      }
       const out: Category[] = [];
       const seen = new Set<string>();
       const re = /<a[^>]+href="(?:https:\/\/pornkai\.com)?\/videos\?q=([a-z0-9-]{2,60})"[^>]*>([\s\S]*?)<\/a>/g;
@@ -899,25 +923,34 @@ async function getXhVideo(slug: string): Promise<AggDetail | null> {
 async function getKaiVideo(key: string): Promise<AggDetail | null> {
   const { base } = SOURCES.kai;
   const sourceUrl = `${base}/view?key=${encodeURIComponent(key)}`;
-  let html: string;
-  try {
-    html = await fetchText(sourceUrl, 30 * 60_000);
-  } catch {
-    return null;
-  }
-  const titleRaw = first(html, /<title>([^<]*)<\/title>/);
-  const title = cleanText((titleRaw || key).replace(/\s*-\s*PornKai\.com\s*$/i, ""));
-  const playerTag = html.match(/<iframe[^>]*id="video2"[^>]*>/);
-  let embedUrl = playerTag ? first(playerTag[0], /src="([^"]+)"/) : undefined;
-  if (!embedUrl) {
-    const srcs: string[] = [];
-    const iframeRe = /<iframe[^>]+src="([^"]+)"/g;
-    let im: RegExpExecArray | null;
-    while ((im = iframeRe.exec(html)) !== null) srcs.push(im[1]);
-    embedUrl =
-      srcs.find((s) => /embed|xvideos|txxx|pornhub|xh\.partners/i.test(s)) || srcs[0];
+  // Same intermittent refusals as the listings: retry once with a
+  // cache bust when a fetch fails or returns a page with no player.
+  let html = "";
+  let embedUrl: string | undefined;
+  for (let attempt = 0; attempt < 2 && !embedUrl; attempt++) {
+    if (attempt > 0) {
+      cache.delete(sourceUrl);
+      await new Promise((r) => setTimeout(r, 700));
+    }
+    try {
+      html = await fetchText(sourceUrl, 30 * 60_000);
+    } catch {
+      continue;
+    }
+    const playerTag = html.match(/<iframe[^>]*id=["']video2["'][^>]*>/);
+    embedUrl = playerTag ? first(playerTag[0], /src=["']([^"']+)["']/) : undefined;
+    if (!embedUrl) {
+      const srcs: string[] = [];
+      const iframeRe = /<iframe[^>]+src=["']([^"']+)["']/g;
+      let im: RegExpExecArray | null;
+      while ((im = iframeRe.exec(html)) !== null) srcs.push(im[1]);
+      embedUrl =
+        srcs.find((s) => /embed|xvideos|txxx|pornhub|xh\.partners/i.test(s)) || srcs[0];
+    }
   }
   if (!embedUrl) return null;
+  const titleRaw = first(html, /<title>([^<]*)<\/title>/);
+  const title = cleanText((titleRaw || key).replace(/\s*-\s*PornKai\.com\s*$/i, ""));
   if (embedUrl.startsWith("//")) embedUrl = `https:${embedUrl}`;
   const related = parseKaiCards(html)
     .filter((v) => v.slug !== key)
