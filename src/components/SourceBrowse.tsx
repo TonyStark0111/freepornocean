@@ -87,6 +87,26 @@ async function XhamsterSections() {
   );
 }
 
+async function PbSections() {
+  const cats = await getCategories("pb");
+  return (
+    <>
+      {cats.length ? (
+        <section className="prov-section">
+          <h2 className="prov-title">Categories</h2>
+          <div className="chip-row">
+            {cats.map((c) => (
+              <Link key={c.slug} href={`/category/pb/${c.slug}`} className="chip-link">
+                {c.name}
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
 export default async function SourceBrowse({
   source,
   searchParams,
@@ -101,7 +121,7 @@ export default async function SourceBrowse({
   return (
     <>
       <h1 className="page-title">{def.name}</h1>
-      {source === "xvid" ? <XvidSections /> : source === "xhamster" ? <XhamsterSections /> : <ProviderSections source={source} />}
+      {source === "xvid" ? <XvidSections /> : source === "xhamster" ? <XhamsterSections /> : source === "pb" ? <PbSections /> : <ProviderSections source={source} />}
       {source !== "xvid" ? (
       <div className="pill-row">
         {SORTS.map((s) => (
