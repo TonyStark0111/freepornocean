@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { adBlockEnabled } from "@/lib/adblock";
 
 // ---------------------------------------------------------------------------
 // Ad-blocking player proxy.
@@ -141,6 +142,10 @@ export async function GET(req: NextRequest) {
   }
   if (target.protocol !== "https:" || !ALLOWED_HOSTS.has(target.hostname)) {
     return NextResponse.json({ error: "host not allowed" }, { status: 403 });
+  }
+  // ADBLOCK_ENABLED=off: pass straight through to the original embed.
+  if (!adBlockEnabled()) {
+    return NextResponse.redirect(target, 302);
   }
 
   let html: string;

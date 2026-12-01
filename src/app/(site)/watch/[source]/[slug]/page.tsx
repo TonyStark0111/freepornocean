@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getVideo, isSourceId, SOURCES } from "@/lib/kvs";
+import { adBlockEnabled } from "@/lib/adblock";
 import VideoGrid from "@/components/VideoGrid";
 import HlsPlayer from "@/components/HlsPlayer";
 
@@ -38,9 +39,12 @@ export default async function WatchPage({
   // load direct instead, still sandboxed against popups. upload18
   // (XVIDAPI) also loads direct and must NOT be sandboxed: its
   // player detects the sandbox and refuses to play.
-  const proxied = /freepornvideos\.xxx/.test(rawPlayerSrc);
+  // ADBLOCK_ENABLED=off bypasses the whole ad-blocking system:
+  // every embed loads directly with no sandbox (pre-feature behaviour).
+  const adBlock = adBlockEnabled();
+  const proxied = adBlock && /freepornvideos\.xxx/.test(rawPlayerSrc);
   const playerSrc = proxied ? `/api/player?u=${encodeURIComponent(rawPlayerSrc)}` : rawPlayerSrc;
-  const noSandbox = /upload18\.net/.test(rawPlayerSrc);
+  const noSandbox = !adBlock || /upload18\.net/.test(rawPlayerSrc);
   return (
     <>
       {v.altEmbedUrl ? (
