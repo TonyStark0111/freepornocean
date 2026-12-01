@@ -91,14 +91,6 @@ variables) and redeploy for the change to take effect.
   automatically falls back to the freepornvideos.xxx mirror when the
   main site returns nothing
 - Age gate and a DMCA page
-- Telegram Mini App support: when the site is launched inside
-  Telegram (its URL set as a bot's Mini App in BotFather), it expands
-  out of the compact sheet, and watch pages show a **Fullscreen**
-  pill that uses Telegram's own fullscreen + orientation APIs
-  (Bot API 8.0) — the WebView ignores the players' built-in
-  fullscreen buttons — pinning the player over the whole screen and
-  locking it in landscape once the phone is rotated. Inert in a
-  normal browser
 
 ## Routes
 
