@@ -8,16 +8,16 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Latest Free Porn Videos",
-  description: `Latest free porn videos in HD from FreePorn.GG, FreshPorno, XVIDAPI, xHamster and PimpBunny, aggregated live on ${SITE_NAME}.`,
+  description: `Latest free porn videos in HD from FreePorn.GG, FreshPorno, XVIDAPI, xHamster and PornKai, aggregated live on ${SITE_NAME}.`,
 };
 
 export default async function HomePage() {
-  const [gg, fresh, xvid, xhamster, pb] = await Promise.all([
+  const [gg, fresh, xvid, xhamster, kai] = await Promise.all([
     listVideos("gg", "latest", 1),
     listVideos("fresh", "latest", 1),
     listVideos("xvid", "latest", 1),
     listVideos("xhamster", "latest", 1),
-    listVideos("pb", "latest", 1),
+    listVideos("kai", "latest", 1),
   ]);
   return (
     <>
@@ -59,13 +59,13 @@ export default async function HomePage() {
         <p className="empty">{SOURCES.xhamster.name} is unreachable right now.</p>
       )}
       <div className="section-head">
-        <h2 className="section-title">New on {SOURCES.pb.name}</h2>
-        <Link className="more-link" href="/pb">See more »</Link>
+        <h2 className="section-title">New on {SOURCES.kai.name}</h2>
+        <Link className="more-link" href="/kai">See more »</Link>
       </div>
-      {pb.videos.length ? (
-        <VideoGrid videos={pb.videos.slice(0, 24)} />
+      {kai.videos.length ? (
+        <VideoGrid videos={kai.videos.slice(0, 24)} />
       ) : (
-        <p className="empty">{SOURCES.pb.name} is unreachable right now.</p>
+        <p className="empty">{SOURCES.kai.name} is unreachable right now.</p>
       )}
     </>
   );

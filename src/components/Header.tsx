@@ -10,7 +10,7 @@ const NAV: { label: string; href: string; icon?: "home" | "star" }[] = [
   { label: "FRESHPORNO", href: "/fresh" },
   { label: "XVIDAPI", href: "/xvid" },
   { label: "XHAMSTER", href: "/xhamster" },
-  { label: "PIMPBUNNY", href: "/pb" },
+  { label: "PORNKAI", href: "/kai" },
   { label: "CATEGORIES", href: "/categories" },
 ];
 

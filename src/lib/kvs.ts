@@ -26,9 +26,9 @@ export const SOURCES: Record<SourceId, SourceDef> = {
   fresh: { id: "fresh", name: "FreshPorno", base: "https://freshporno.org" },
   xvid: { id: "xvid", name: "XVIDAPI", base: "https://xvidapi.com" },
   xhamster: { id: "xhamster", name: "xHamster", base: "https://xhamster.com" },
-  pb: { id: "pb", name: "PimpBunny", base: "https://pimpbunny.com" },
+  kai: { id: "kai", name: "PornKai", base: "https://pornkai.com" },
 };
-export const SOURCE_LIST: SourceDef[] = [SOURCES.gg, SOURCES.fresh, SOURCES.xvid, SOURCES.xhamster, SOURCES.pb];
+export const SOURCE_LIST: SourceDef[] = [SOURCES.gg, SOURCES.fresh, SOURCES.xvid, SOURCES.xhamster, SOURCES.kai];
 
 export type SortId = "latest" | "popular" | "top";
 export const SORTS: { id: SortId; label: string }[] = [
@@ -57,7 +57,7 @@ export function isXhCatSort(v: string | undefined): v is XhCatSort {
   return v === "trending" || v === "latest" || v === "popular" || v === "top";
 }
 export function isSourceId(v: string): v is SourceId {
-  return v === "gg" || v === "fresh" || v === "xvid" || v === "xhamster" || v === "pb";
+  return v === "gg" || v === "fresh" || v === "xvid" || v === "xhamster" || v === "kai";
 }
 
 const UA =
@@ -68,28 +68,16 @@ const cache = new Map<string, { at: number; text: string }>();
 async function fetchText(url: string, ttlMs: number): Promise<string> {
   const hit = cache.get(url);
   if (hit && Date.now() - hit.at < ttlMs) return hit.text;
-  let text = "";
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt > 0) await new Promise((r) => setTimeout(r, 900));
-    const res = await fetch(url, {
-      headers: { "User-Agent": UA, Accept: "text/html,application/xhtml+xml" },
-      redirect: "follow",
-      // Bypass Next.js's own fetch cache: this in-memory cache is the only
-      // one we want — a Next-cached response would make every retry return
-      // the identical page (and stale listings would never refresh).
-      cache: "no-store",
-    });
-    if (!res.ok) throw new Error(`fetch ${url} -> ${res.status}`);
-    text = await res.text();
-    // PimpBunny sits behind Bunny Shield: script fetches intermittently
-    // receive its tiny "Establishing a secure connection" challenge page
-    // (~2 KB, carries a bunny-shield marker) instead of the real page —
-    // real pages are far larger even though they reference the shield's
-    // assets too. Never cache the challenge; retry, since a later
-    // attempt usually lands on an egress IP the shield lets through.
-    if (!(text.length < 10_000 && text.includes("bunny-shield"))) break;
-    if (attempt === 2) throw new Error(`fetch ${url} -> bunny shield challenge`);
-  }
+  const res = await fetch(url, {
+    headers: { "User-Agent": UA, Accept: "text/html,application/xhtml+xml" },
+    redirect: "follow",
+    // Bypass Next.js's own fetch cache: this in-memory cache is the only
+    // one we want — a Next-cached response would make every retry return
+    // the identical page (and stale listings would never refresh).
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`fetch ${url} -> ${res.status}`);
+  const text = await res.text();
   if (cache.size > 500) cache.clear();
   cache.set(url, { at: Date.now(), text });
   return text;
@@ -127,12 +115,6 @@ function listUrl(source: SourceId, sort: SortId, page: number): string {
     // xHamster paginates by path segment (/newest/2), not ?page=.
     const seg = sort === "popular" ? "most-viewed" : sort === "top" ? "best" : "newest";
     return page <= 1 ? `${base}/${seg}` : `${base}/${seg}/${page}`;
-  }
-  if (source === "pb") {
-    // PimpBunny listings live under /videos/ with path pagination and
-    // ?sort_by= ordering (verified 2026-12-01).
-    const qs = sort === "popular" ? "?sort_by=video_viewed" : sort === "top" ? "?sort_by=rating" : "";
-    return page <= 1 ? `${base}/videos/${qs}` : `${base}/videos/${page}/${qs}`;
   }
   if (source === "gg") {
     const seg = sort === "popular" ? "most-popular" : sort === "top" ? "top-rated" : "latest-updates";
@@ -330,35 +312,27 @@ function parseXhCards(html: string): AggVideo[] {
   return out;
 }
 
-// PimpBunny cards use its custom ui-card markup: the poster is the img's
-// data-original (the src is an inline base64 placeholder), the duration
-// sits in a ui-card-duration div, and the title in the img alt / title
-// div. The avif query string on the poster is dropped so every browser
-// gets the plain JPEG. Verified against live pages 2026-12-01.
-function parsePbCards(html: string): AggVideo[] {
-  // Cards inline a base64 placeholder JPEG in the img src — strip those
-  // data URIs first, or they push the real attributes (data-original
-  // poster, duration, title) far past any sane per-card block window.
-  const clean = html.replace(/src="data:image[^"]*"/g, 'src=""');
+// PornKai cards: <div class="thumbnail"> blocks holding a /view?key=
+// anchor (the video's slug is PornKai's own key), the poster as the
+// img src (on the origin tube's CDN), the duration in a
+// thumbnail_video_length div and the title in the thumbnail_title
+// anchor. Verified against live pages 2026-12-01.
+function parseKaiCards(html: string): AggVideo[] {
   const out: AggVideo[] = [];
   const seen = new Set<string>();
-  for (const chunk of clean.split("ui-card-video").slice(1)) {
-    const block = chunk.slice(0, 4000);
-    const slug = first(block, /href="https:\/\/pimpbunny\.com\/videos\/([a-z0-9-]+)\/"/);
-    if (!slug || seen.has(slug)) continue;
-    const thumbRaw = first(block, /data-original="([^"]+)"/);
-    if (!thumbRaw) continue;
-    const thumb = thumbRaw.split("?")[0];
-    const id = first(thumb, /\/(\d{6,})\/800x450\//) || "";
-    const titleAttr = first(block, /alt="([^"]{3,})"/);
-    const titleDiv = first(block, /ui-card-title[^>]*>([\s\S]*?)<\/div>/);
-    const title = cleanText(titleDiv || titleAttr || slug.replace(/-/g, " "));
-    const duration = first(block, /ui-card-duration[^>]*>([\d:]+)</);
-    const infoBlock = block.match(/ui-card-info[\s\S]{0,900}/)?.[0] || "";
-    const views = first(infoBlock, /<span>([\d,]+)<\/span>/);
-    seen.add(slug);
-    out.push({ source: "pb", id, slug, title, thumb, duration: duration || undefined, views });
-    if (out.length >= 48) break;
+  for (const chunk of html.split('<div class="thumbnail">').slice(1)) {
+    const block = chunk.slice(0, 6000);
+    const key = first(block, /href="\/view\?key=([A-Za-z0-9_-]+)"/);
+    if (!key || seen.has(key)) continue;
+    const thumb = first(block, /<img[^>]+src="(https:[^"]+)"/);
+    if (!thumb) continue;
+    const titleRaw = first(block, /thumbnail_title[^>]*>([\s\S]*?)<\/a>/);
+    const alt = first(block, /<img[^>]+alt="([^"]{3,})"/);
+    const title = cleanText(titleRaw || alt || key);
+    const duration = first(block, /thumbnail_video_length">[\s\S]{0,80}?(\d{1,2}:\d{2}(?::\d{2})?)/);
+    seen.add(key);
+    out.push({ source: "kai", id: key, slug: key, title, thumb, duration: duration || undefined });
+    if (out.length >= 120) break;
   }
   return out;
 }
@@ -367,7 +341,7 @@ export function parseCards(html: string, source: SourceId): AggVideo[] {
   if (source === "gg") return parseGgCards(html);
   if (source === "xvid") return parseXvidCards(html);
   if (source === "xhamster") return parseXhCards(html);
-  if (source === "pb") return parsePbCards(html);
+  if (source === "kai") return parseKaiCards(html);
   return parseFreshCards(html);
 }
 
@@ -473,9 +447,34 @@ async function fetchList(url: string, source: SourceId, nextUrl?: string): Promi
   }
 }
 
+// PornKai listings are single-page: every /videos?q= URL returns its
+// full result set (120 cards) and further pages exist only behind a
+// JavaScript "Load More" button — there is no page-2 URL. So page 1
+// returns everything and later pages are empty.
+async function kaiFetchList(url: string, page: number): Promise<ListResult> {
+  if (page > 1) return { videos: [], hasNext: false };
+  try {
+    const html = await fetchText(url, 5 * 60_000);
+    return { videos: parseKaiCards(html), hasNext: false };
+  } catch {
+    return { videos: [], hasNext: false };
+  }
+}
+
 export function listVideos(source: SourceId, sort: SortId, page: number): Promise<ListResult> {
   const p = Math.max(1, page);
   if (source === "xvid") return xvidApiList({}, p);
+  if (source === "kai") {
+    // PornKai has no bare listing: its "new videos" feed is the q=new
+    // search, with exactly two orderings — Top (default) and New
+    // (&sort=new). Most Popular and Top Rated both map to Top, the
+    // only other ordering the site offers.
+    const url =
+      sort === "latest"
+        ? `${SOURCES.kai.base}/videos?q=new&sort=new`
+        : `${SOURCES.kai.base}/videos?q=new`;
+    return kaiFetchList(url, p);
+  }
   return fetchList(listUrl(source, sort, p), source, listUrl(source, sort, p + 1));
 }
 
@@ -551,6 +550,9 @@ export function searchVideos(source: SourceId, q: string, page: number): Promise
   if (source === "xvid") return xvidApiList({ wd: q.trim() }, p);
   if (source === "xhamster") return searchXh(q, p);
   if (source === "gg") return searchGg(q, p);
+  if (source === "kai") {
+    return kaiFetchList(`${SOURCES.kai.base}/videos?q=${encodeURIComponent(q.trim())}`, p);
+  }
   return fetchList(searchUrl(source, q, p), source, searchUrl(source, q, p + 1));
 }
 
@@ -577,6 +579,10 @@ export function listCategory(source: SourceId, slug: string, page: number, xhSor
   const p = Math.max(1, page);
   if (source === "xvid") return xvidApiList({ category: slug }, p);
   if (source === "xhamster") return listCategoryXh(slug, p, xhSort);
+  if (source === "kai") {
+    // A PornKai "category" is a q term — its listing is the search URL.
+    return kaiFetchList(`${SOURCES.kai.base}/videos?q=${encodeURIComponent(slug)}`, p);
+  }
   return fetchList(categoryUrl(source, slug, p), source, categoryUrl(source, slug, p + 1));
 }
 
@@ -610,6 +616,29 @@ export async function getCategories(source: SourceId): Promise<Category[]> {
       return [];
     }
   }
+  if (source === "kai") {
+    // PornKai has no category pages of its own: every category is a
+    // /videos?q=<term> search, and the homepage carries the full A–Z
+    // category list as q anchors. The category route resolves the term
+    // back through listCategory, which fetches the same q URL.
+    try {
+      const html = await fetchText(`${base}/`, 60 * 60_000);
+      const out: Category[] = [];
+      const seen = new Set<string>();
+      const re = /<a[^>]+href="(?:https:\/\/pornkai\.com)?\/videos\?q=([a-z0-9-]{2,60})"[^>]*>([\s\S]*?)<\/a>/g;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(html)) !== null) {
+        const name = cleanText(m[2]);
+        if (!name || name.length > 40 || m[1] === "new" || seen.has(m[1])) continue;
+        seen.add(m[1]);
+        out.push({ name, slug: m[1] });
+        if (out.length >= 600) break;
+      }
+      return out;
+    } catch {
+      return [];
+    }
+  }
   if (source === "xvid") {
     // No /categories/ index is script-readable; the category list lives in
     // the homepage's browse drawer.
@@ -623,27 +652,6 @@ export async function getCategories(source: SourceId): Promise<Category[]> {
         if (seen.has(m[1])) continue;
         seen.add(m[1]);
         out.push({ slug: m[1], name: cleanText(m[2]) });
-      }
-      return out;
-    } catch {
-      return [];
-    }
-  }
-  if (source === "pb") {
-    // PimpBunny's category anchors carry a video-count span after the
-    // name ("Lesbian 4,199") — strip the trailing count.
-    try {
-      const html = await fetchText(`${base}/categories/`, 60 * 60_000);
-      const out: Category[] = [];
-      const seen = new Set<string>();
-      const re = /<a[^>]+href="https:\/\/pimpbunny\.com\/categories\/([a-z0-9-]+)\/"[^>]*>([\s\S]*?)<\/a>/g;
-      let m: RegExpExecArray | null;
-      while ((m = re.exec(html)) !== null) {
-        const name = cleanText(m[2]).replace(/\s+[\d,]+$/, "");
-        if (!name || name.length > 40 || seen.has(m[1])) continue;
-        seen.add(m[1]);
-        out.push({ name, slug: m[1] });
-        if (out.length >= 200) break;
       }
       return out;
     } catch {
@@ -880,9 +888,74 @@ async function getXhVideo(slug: string): Promise<AggDetail | null> {
   };
 }
 
+// PornKai watch pages: the /view?key= page carries the origin tube's
+// player in an <iframe id="video2"> (XVideos embedframe, TXXX,
+// Pornhub, PornL, Upornia...). xHamster-origin videos get an
+// xh.partners embed instead, which is the click-out kind — so for
+// those, first try FreepClone's own xHamster player: the PornKai key
+// is usually the xHamster video code, and getXhVideo resolves its
+// real streams. If that fails, fall back to the xh.partners embed,
+// exactly what PornKai itself shows.
+async function getKaiVideo(key: string): Promise<AggDetail | null> {
+  const { base } = SOURCES.kai;
+  const sourceUrl = `${base}/view?key=${encodeURIComponent(key)}`;
+  let html: string;
+  try {
+    html = await fetchText(sourceUrl, 30 * 60_000);
+  } catch {
+    return null;
+  }
+  const titleRaw = first(html, /<title>([^<]*)<\/title>/);
+  const title = cleanText((titleRaw || key).replace(/\s*-\s*PornKai\.com\s*$/i, ""));
+  const playerTag = html.match(/<iframe[^>]*id="video2"[^>]*>/);
+  let embedUrl = playerTag ? first(playerTag[0], /src="([^"]+)"/) : undefined;
+  if (!embedUrl) {
+    const srcs: string[] = [];
+    const iframeRe = /<iframe[^>]+src="([^"]+)"/g;
+    let im: RegExpExecArray | null;
+    while ((im = iframeRe.exec(html)) !== null) srcs.push(im[1]);
+    embedUrl =
+      srcs.find((s) => /embed|xvideos|txxx|pornhub|xh\.partners/i.test(s)) || srcs[0];
+  }
+  if (!embedUrl) return null;
+  if (embedUrl.startsWith("//")) embedUrl = `https:${embedUrl}`;
+  const related = parseKaiCards(html)
+    .filter((v) => v.slug !== key)
+    .slice(0, 12);
+  const detail: AggDetail = {
+    source: "kai",
+    id: key,
+    slug: key,
+    title,
+    thumb: "",
+    categories: [],
+    tags: [],
+    sites: [],
+    models: [],
+    embedUrl,
+    sourceUrl,
+    related,
+  };
+  if (/xh\.partners/i.test(embedUrl)) {
+    const xh = await getXhVideo(key).catch(() => null);
+    if (xh?.streams?.length) {
+      return {
+        ...detail,
+        thumb: xh.thumb || "",
+        duration: xh.duration,
+        views: xh.views,
+        description: xh.description,
+        streams: xh.streams,
+      };
+    }
+  }
+  return detail;
+}
+
 export async function getVideo(source: SourceId, slug: string): Promise<AggDetail | null> {
   if (source === "xvid") return getXvidVideo(slug);
   if (source === "xhamster") return getXhVideo(slug);
+  if (source === "kai") return getKaiVideo(slug);
   const { base } = SOURCES[source];
   const sourceUrl = `${base}/videos/${slug}/`;
   let html: string;
@@ -893,10 +966,7 @@ export async function getVideo(source: SourceId, slug: string): Promise<AggDetai
   }
   const embedId = first(html, /\/embed\/(\d+)/);
   if (!embedId) return null;
-  // PimpBunny pages have no <h1>; their title is the og:title.
-  const h1 =
-    first(html, /<h1[^>]*>([\s\S]*?)<\/h1>/) ||
-    (source === "pb" ? first(html, /<meta property="og:title" content="([^"]*)"/) : undefined);
+  const h1 = first(html, /<h1[^>]*>([\s\S]*?)<\/h1>/);
   const title = cleanText(h1 || slug.replace(/-/g, " "));
   const thumb =
     first(html, /<meta property="og:image" content="([^"]+)"/) ||
@@ -909,7 +979,7 @@ export async function getVideo(source: SourceId, slug: string): Promise<AggDetai
   ).trim();
   let duration: string | undefined;
   // ISO-8601 duration, either as an itemprop meta (GG/Fresh) or in the
-  // page's JSON-LD ("duration": "PT0H36M52S" — PimpBunny's form).
+  // page's JSON-LD ("duration": "PT0H36M52S").
   const isoParts = (
     html.match(/itemprop="duration"[^>]*content="PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?"/) ||
     html.match(/"duration":\s*"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?"/) ||
@@ -932,21 +1002,10 @@ export async function getVideo(source: SourceId, slug: string): Promise<AggDetai
     duration,
     views,
     description: description || undefined,
-    // PimpBunny category anchors carry a trailing video count in the
-    // name ("Lesbian 4,199") — strip it; its models are its
-    // /onlyfans-creators/ links, and it has no channels section.
-    categories:
-      source === "pb"
-        ? parseNamedLinks(html, "categories").map((c) => ({ ...c, name: c.name.replace(/\s+[\d,]+$/, "") }))
-        : parseNamedLinks(html, "categories"),
+    categories: parseNamedLinks(html, "categories"),
     tags: parseNamedLinks(html, "tags"),
-    sites:
-      source === "gg"
-        ? parseNamedLinks(html, "sites")
-        : source === "pb"
-          ? []
-          : parseNamedLinks(html, "channels"),
-    models: source === "pb" ? parseNamedLinks(html, "onlyfans-creators") : parseNamedLinks(html, "models"),
+    sites: source === "gg" ? parseNamedLinks(html, "sites") : parseNamedLinks(html, "channels"),
+    models: parseNamedLinks(html, "models"),
     // The FREEPORN.GG watch pages deliberately play through the sister
     // site's player (freepornvideos.xxx) — same catalogue, same video IDs,
     // embed not domain-locked (user's choice, 2026-11-29). FreshPorno keeps
@@ -1032,12 +1091,12 @@ async function freshChannels(): Promise<Channel[]> {
 }
 
 export function getChannels(source: SourceId): Promise<Channel[]> {
-  if (source === "xvid" || source === "xhamster" || source === "pb") return Promise.resolve([]);
+  if (source === "xvid" || source === "xhamster" || source === "kai") return Promise.resolve([]);
   return source === "gg" ? ggChannels() : freshChannels();
 }
 
 export async function getNetworks(source: SourceId): Promise<NamedLink[]> {
-  if (source === "xvid" || source === "xhamster" || source === "pb") return [];
+  if (source === "xvid" || source === "xhamster" || source === "kai") return [];
   if (source === "fresh") {
     const channels = await freshChannels();
     return channels
