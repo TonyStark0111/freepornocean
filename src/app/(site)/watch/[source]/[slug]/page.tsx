@@ -39,7 +39,7 @@ export default async function WatchPage({
   // load direct instead, still sandboxed against popups. upload18
   // (XVIDAPI) also loads direct and must NOT be sandboxed: its
   // player detects the sandbox and refuses to play.
-  // ADBLOCK_ENABLED=off bypasses the whole ad-blocking system:
+  // PLAYER_ADBLOCK_ON_OFF=off bypasses the whole ad-blocking system:
   // every embed loads directly with no sandbox (pre-feature behaviour).
   const adBlock = adBlockEnabled();
   const proxied = adBlock && /freepornvideos\.xxx/.test(rawPlayerSrc);
