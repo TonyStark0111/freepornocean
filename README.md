@@ -9,12 +9,12 @@ database, no API keys.
 
 ## Sources
 
-| Key       | Site        | Catalogue notes |
-| --------- | ----------- | --------------- |
-| `gg`      | FreePorn.GG | One source covers freeporn.gg, freepornvideos.xxx and fullporn.to — the same catalogue and video IDs on all three |
-| `fresh`   | FreshPorno  | freshporno.org |
-| `xvid`    | XVIDAPI     | ~6.6M videos via its open data API; 64 categories, 14 languages |
-| `xhamster`| xHamster    | Listings, search and 387 categories scraped from its server-rendered pages |
+| Key       | Site        | URL |
+| --------- | ----------- | --- |
+| `gg`      | FreePorn.GG | https://www.freeporn.gg — one source covers the same catalogue and video IDs on all three mirrors: https://www.freepornvideos.xxx and https://fullporn.to |
+| `fresh`   | FreshPorno  | https://freshporno.org |
+| `xvid`    | XVIDAPI     | https://xvidapi.com — ~6.6M videos via its open data API; 64 categories, 14 languages |
+| `xhamster`| xHamster    | https://xhamster.com — listings, search and 387 categories scraped from its server-rendered pages |
 
 ## Playback
 
