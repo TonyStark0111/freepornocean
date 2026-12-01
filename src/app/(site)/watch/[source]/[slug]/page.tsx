@@ -29,7 +29,10 @@ export default async function WatchPage({
   if (!v) notFound();
   const def = SOURCES[v.source];
   const usePlayer2 = searchParams.player === "2" && Boolean(v.altEmbedUrl);
-  const playerSrc = usePlayer2 ? (v.altEmbedUrl as string) : v.embedUrl;
+  const rawPlayerSrc = usePlayer2 ? (v.altEmbedUrl as string) : v.embedUrl;
+  // Embed players load through the ad-blocking player proxy
+  // (/api/player), which cleans the embed page before it is served.
+  const playerSrc = `/api/player?u=${encodeURIComponent(rawPlayerSrc)}`;
   return (
     <>
       {v.altEmbedUrl ? (
@@ -60,6 +63,7 @@ export default async function WatchPage({
               allowFullScreen
               scrolling="no"
               referrerPolicy="origin"
+              sandbox="allow-scripts allow-same-origin allow-presentation"
             />
           </div>
         </div>
