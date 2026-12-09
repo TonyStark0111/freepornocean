@@ -104,7 +104,7 @@ export default function HlsPlayer({
       {failed ? (
         <p className="empty">
           This stream could not be loaded. Try another quality, or use the
-          “Watch on xHamster” link below.
+          “Watch on SOURCE 04” link below.
         </p>
       ) : null}
     </>

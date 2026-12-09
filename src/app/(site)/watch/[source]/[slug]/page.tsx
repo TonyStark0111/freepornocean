@@ -60,7 +60,7 @@ export default async function WatchPage({
             href={`/watch/${v.source}/${params.slug}?player=2`}
             className={`pill${usePlayer2 ? " active" : ""}`}
           >
-            Player 2 · FreePorn.GG
+            Player 2 · SOURCE 02
           </Link>
         </div>
       ) : null}

@@ -6,10 +6,10 @@ import { SITE_NAME } from "@/lib/types";
 
 const NAV: { label: string; href: string; icon?: "home" | "star" }[] = [
   { label: "Home", href: "/", icon: "home" },
-  { label: "FREEPORN.GG", href: "/gg" },
-  { label: "FRESHPORNO", href: "/fresh" },
-  { label: "XVIDAPI", href: "/xvid" },
-  { label: "XHAMSTER", href: "/xhamster" },
+  { label: "SOURCE 02", href: "/gg" },
+  { label: "SOURCE 01", href: "/fresh" },
+  { label: "SOURCE 03", href: "/xvid" },
+  { label: "SOURCE 04", href: "/xhamster" },
   { label: "CATEGORIES", href: "/categories" },
 ];
 

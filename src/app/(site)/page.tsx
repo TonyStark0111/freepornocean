@@ -9,7 +9,7 @@ export const runtime = "edge";
 
 export const metadata: Metadata = {
   title: "Latest Free Porn Videos",
-  description: `Latest free porn videos in HD from FreePorn.GG, FreshPorno, XVIDAPI and xHamster, aggregated live on ${SITE_NAME}.`,
+  description: `Latest free porn videos in HD from SOURCE 01, SOURCE 02, SOURCE 03 and SOURCE 04, aggregated live on ${SITE_NAME}.`,
 };
 
 export default async function HomePage() {

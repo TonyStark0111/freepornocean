@@ -21,11 +21,20 @@ export interface SourceDef {
   base: string;
 }
 
+// Display names shown to visitors (renamed 2026-12-09 at the user's
+// order — see README.md "Sources" for the full mapping, kept there so
+// the old and new names never get confused):
+//   fresh    = SOURCE 01 (real site: FreshPorno)
+//   gg       = SOURCE 02 (real site: FreePorn.GG)
+//   xvid     = SOURCE 03 (real site: XVIDAPI)
+//   xhamster = SOURCE 04 (real site: xHamster)
+// Only the display `name` changed; internal ids and base URLs are the
+// real sites and must stay as they are.
 export const SOURCES: Record<SourceId, SourceDef> = {
-  gg: { id: "gg", name: "FreePorn.GG", base: "https://www.freeporn.gg" },
-  fresh: { id: "fresh", name: "FreshPorno", base: "https://freshporno.org" },
-  xvid: { id: "xvid", name: "XVIDAPI", base: "https://xvidapi.com" },
-  xhamster: { id: "xhamster", name: "xHamster", base: "https://xhamster.com" },
+  gg: { id: "gg", name: "SOURCE 02", base: "https://www.freeporn.gg" },
+  fresh: { id: "fresh", name: "SOURCE 01", base: "https://freshporno.org" },
+  xvid: { id: "xvid", name: "SOURCE 03", base: "https://xvidapi.com" },
+  xhamster: { id: "xhamster", name: "SOURCE 04", base: "https://xhamster.com" },
 };
 export const SOURCE_LIST: SourceDef[] = [SOURCES.gg, SOURCES.fresh, SOURCES.xvid, SOURCES.xhamster];
 
