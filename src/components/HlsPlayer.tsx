@@ -103,8 +103,7 @@ export default function HlsPlayer({
       </div>
       {failed ? (
         <p className="empty">
-          This stream could not be loaded. Try another quality, or use the
-          “Watch on SOURCE 04” link below.
+          This stream could not be loaded. Try another quality.
         </p>
       ) : null}
     </>

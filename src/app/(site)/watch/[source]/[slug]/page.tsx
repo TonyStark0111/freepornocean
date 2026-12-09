@@ -133,12 +133,6 @@ export default async function WatchPage({
           </p>
         ) : null}
         {v.description ? <p className="description">{v.description}</p> : null}
-        <p className="info-row">
-          <span className="info-label">Source:</span>
-          <a href={v.sourceUrl} target="_blank" rel="noopener noreferrer">
-            Watch on {def.name} ↗
-          </a>
-        </p>
       </div>
       {v.related.length ? (
         <>
