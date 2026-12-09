@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+export const runtime = "edge";
+
 export const metadata: Metadata = { title: "DMCA / Content Removal" };
 
 export default function DmcaPage() {

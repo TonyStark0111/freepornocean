@@ -7,6 +7,7 @@ import VideoGrid from "@/components/VideoGrid";
 import Pager from "@/components/Pager";
 
 export const dynamic = "force-dynamic";
+export const runtime = "edge";
 
 function isSource(x: string): x is SourceId {
   return x === "gg" || x === "fresh";

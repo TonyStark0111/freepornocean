@@ -6,6 +6,7 @@ import VideoGrid from "@/components/VideoGrid";
 import Pager from "@/components/Pager";
 
 export const dynamic = "force-dynamic";
+export const runtime = "edge";
 
 function prettify(slug: string): string {
   return slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());

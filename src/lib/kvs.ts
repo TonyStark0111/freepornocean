@@ -73,7 +73,7 @@ async function fetchText(url: string, ttlMs: number): Promise<string> {
     // Bypass Next.js's own fetch cache: this in-memory cache is the only
     // one we want — a Next-cached response would make every retry return
     // the identical page (and stale listings would never refresh).
-    cache: "no-store",
+    next: { revalidate: 0 },
   });
   if (!res.ok) throw new Error(`fetch ${url} -> ${res.status}`);
   const text = await res.text();
@@ -693,7 +693,7 @@ function xhStreamsFromHtml(html: string): { tpl: string; streams: StreamOption[]
 
 async function xhPlaylistOk(url: string): Promise<boolean> {
   try {
-    const res = await fetch(url, { headers: { "User-Agent": UA }, cache: "no-store" });
+    const res = await fetch(url, { headers: { "User-Agent": UA }, next: { revalidate: 0 } });
     if (!res.ok) return false;
     const text = await res.text();
     return text.startsWith("#EXTM3U");

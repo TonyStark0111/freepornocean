@@ -7,6 +7,7 @@ import VideoGrid from "@/components/VideoGrid";
 import HlsPlayer from "@/components/HlsPlayer";
 
 export const dynamic = "force-dynamic";
+export const runtime = "edge";
 
 export async function generateMetadata({
   params,

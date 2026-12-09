@@ -4,6 +4,7 @@ import { getCategories, SOURCES } from "@/lib/kvs";
 import type { SourceId } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+export const runtime = "edge";
 export const metadata: Metadata = { title: "Categories" };
 
 async function CategorySection({ source }: { source: SourceId }) {

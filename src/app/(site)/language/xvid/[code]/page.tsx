@@ -5,6 +5,7 @@ import VideoGrid from "@/components/VideoGrid";
 import Pager from "@/components/Pager";
 
 export const dynamic = "force-dynamic";
+export const runtime = "edge";
 
 export async function generateMetadata({
   params,

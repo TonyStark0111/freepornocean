@@ -3,6 +3,7 @@ import SourceBrowse from "@/components/SourceBrowse";
 import { SOURCES } from "@/lib/kvs";
 
 export const dynamic = "force-dynamic";
+export const runtime = "edge";
 export const metadata: Metadata = { title: `${SOURCES.fresh.name} Videos` };
 
 export default function FreshPage({ searchParams }: { searchParams: { sort?: string; page?: string } }) {

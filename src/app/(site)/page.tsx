@@ -5,6 +5,7 @@ import { SITE_NAME } from "@/lib/types";
 import VideoGrid from "@/components/VideoGrid";
 
 export const dynamic = "force-dynamic";
+export const runtime = "edge";
 
 export const metadata: Metadata = {
   title: "Latest Free Porn Videos",

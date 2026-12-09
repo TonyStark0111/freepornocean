@@ -29,6 +29,7 @@ import { adBlockEnabled } from "@/lib/adblock";
 // ---------------------------------------------------------------------------
 
 export const dynamic = "force-dynamic";
+export const runtime = "edge";
 
 const ALLOWED_HOSTS = new Set([
   "www.freeporn.gg",
@@ -153,7 +154,7 @@ export async function GET(req: NextRequest) {
     const res = await fetch(target, {
       headers: { "User-Agent": UA, Referer: `${target.origin}/`, Accept: "text/html" },
       redirect: "follow",
-      cache: "no-store",
+      next: { revalidate: 0 },
     });
     html = await res.text();
     if (!res.ok || html.length < 400 || !/<html|kt_player|flashvars|player/i.test(html)) {

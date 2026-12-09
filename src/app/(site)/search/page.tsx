@@ -5,6 +5,7 @@ import VideoGrid from "@/components/VideoGrid";
 import Pager from "@/components/Pager";
 
 export const dynamic = "force-dynamic";
+export const runtime = "edge";
 export const metadata: Metadata = { title: "Search" };
 
 export default async function SearchPage({
