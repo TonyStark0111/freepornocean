@@ -39,7 +39,8 @@ streams. No database, no API keys.
 ## Playback
 
 - **SOURCE 02 (FreePorn.GG)** — two players, switchable with pills on
-  the watch page: *Player 1 · FreePornVideos* (default) and *Player 2 ·
+  the watch page: *Player 1 · SOURCE 02* (default, the FreePornVideos
+  mirror embed) and *Player 2 ·
   SOURCE 02*, both official KVS embeds of the same video.
 - **SOURCE 01 (FreshPorno)** — official KVS embed.
 - **SOURCE 03 (XVIDAPI)** — the upload18.net embed.
@@ -75,7 +76,7 @@ behave differently:
 
 | Player | Ad blocking |
 | ------ | ----------- |
-| Player 1 · FreePornVideos | **Full** — proxied + cleaned (its file links work from any network) |
+| Player 1 · SOURCE 02 (FreePornVideos embed) | **Full** — proxied + cleaned (its file links work from any network) |
 | Player 2 · SOURCE 02 (FreePorn.GG) | Popups only — its `get_file` links work only for the network that fetched the embed page, so proxying breaks playback ("video file not found"); it loads direct, still sandboxed |
 | SOURCE 01 (FreshPorno) | Popups only — same file-link binding as SOURCE 02; loads direct, still sandboxed (its pre-roll remains) |
 | SOURCE 03 — XVIDAPI (upload18) | None — the player detects sandboxing and refuses to play, so it loads direct with no sandbox |
