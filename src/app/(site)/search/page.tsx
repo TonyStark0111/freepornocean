@@ -28,8 +28,8 @@ export default async function SearchPage({
   const tabs = (
     <div className="pill-row">
       <Link href={`/search?q=${enc}`} className={`pill${!src ? " active" : ""}`}>All Sources</Link>
-      <Link href={`/search?q=${enc}&src=gg`} className={`pill${src === "gg" ? " active" : ""}`}>{SOURCES.gg.name}</Link>
       <Link href={`/search?q=${enc}&src=fresh`} className={`pill${src === "fresh" ? " active" : ""}`}>{SOURCES.fresh.name}</Link>
+      <Link href={`/search?q=${enc}&src=gg`} className={`pill${src === "gg" ? " active" : ""}`}>{SOURCES.gg.name}</Link>
       <Link href={`/search?q=${enc}&src=xvid`} className={`pill${src === "xvid" ? " active" : ""}`}>{SOURCES.xvid.name}</Link>
       <Link href={`/search?q=${enc}&src=xhamster`} className={`pill${src === "xhamster" ? " active" : ""}`}>{SOURCES.xhamster.name}</Link>
     </div>
@@ -55,15 +55,15 @@ export default async function SearchPage({
       <h1 className="page-title">Search: {q}</h1>
       {tabs}
       <div className="section-head">
-        <h2 className="section-title">{SOURCES.gg.name}</h2>
-        {gg.videos.length ? <Link className="more-link" href={`/search?q=${enc}&src=gg`}>See all »</Link> : null}
-      </div>
-      {gg.videos.length ? <VideoGrid videos={gg.videos.slice(0, 24)} /> : <p className="empty">No results.</p>}
-      <div className="section-head">
         <h2 className="section-title">{SOURCES.fresh.name}</h2>
         {fresh.videos.length ? <Link className="more-link" href={`/search?q=${enc}&src=fresh`}>See all »</Link> : null}
       </div>
       {fresh.videos.length ? <VideoGrid videos={fresh.videos.slice(0, 24)} /> : <p className="empty">No results.</p>}
+      <div className="section-head">
+        <h2 className="section-title">{SOURCES.gg.name}</h2>
+        {gg.videos.length ? <Link className="more-link" href={`/search?q=${enc}&src=gg`}>See all »</Link> : null}
+      </div>
+      {gg.videos.length ? <VideoGrid videos={gg.videos.slice(0, 24)} /> : <p className="empty">No results.</p>}
       <div className="section-head">
         <h2 className="section-title">{SOURCES.xvid.name}</h2>
         {xvid.videos.length ? <Link className="more-link" href={`/search?q=${enc}&src=xvid`}>See all »</Link> : null}

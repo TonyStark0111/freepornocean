@@ -36,7 +36,7 @@ export const SOURCES: Record<SourceId, SourceDef> = {
   xvid: { id: "xvid", name: "SOURCE 03", base: "https://xvidapi.com" },
   xhamster: { id: "xhamster", name: "SOURCE 04", base: "https://xhamster.com" },
 };
-export const SOURCE_LIST: SourceDef[] = [SOURCES.gg, SOURCES.fresh, SOURCES.xvid, SOURCES.xhamster];
+export const SOURCE_LIST: SourceDef[] = [SOURCES.fresh, SOURCES.gg, SOURCES.xvid, SOURCES.xhamster];
 
 export type SortId = "latest" | "popular" | "top";
 export const SORTS: { id: SortId; label: string }[] = [

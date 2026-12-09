@@ -23,15 +23,6 @@ export default async function HomePage() {
     <>
       <h1 className="page-title">Latest Videos</h1>
       <div className="section-head">
-        <h2 className="section-title">New on {SOURCES.gg.name}</h2>
-        <Link className="more-link" href="/gg">See more »</Link>
-      </div>
-      {gg.videos.length ? (
-        <VideoGrid videos={gg.videos.slice(0, 24)} />
-      ) : (
-        <p className="empty">{SOURCES.gg.name} is unreachable right now.</p>
-      )}
-      <div className="section-head">
         <h2 className="section-title">New on {SOURCES.fresh.name}</h2>
         <Link className="more-link" href="/fresh">See more »</Link>
       </div>
@@ -39,6 +30,15 @@ export default async function HomePage() {
         <VideoGrid videos={fresh.videos.slice(0, 24)} />
       ) : (
         <p className="empty">{SOURCES.fresh.name} is unreachable right now.</p>
+      )}
+      <div className="section-head">
+        <h2 className="section-title">New on {SOURCES.gg.name}</h2>
+        <Link className="more-link" href="/gg">See more »</Link>
+      </div>
+      {gg.videos.length ? (
+        <VideoGrid videos={gg.videos.slice(0, 24)} />
+      ) : (
+        <p className="empty">{SOURCES.gg.name} is unreachable right now.</p>
       )}
       <div className="section-head">
         <h2 className="section-title">New on {SOURCES.xvid.name}</h2>
