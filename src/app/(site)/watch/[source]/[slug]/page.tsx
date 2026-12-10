@@ -31,12 +31,15 @@ export default async function WatchPage({
   const v = await getVideo(params.source, decodeURIComponent(params.slug));
   if (!v) notFound();
   const def = SOURCES[v.source];
-  // SOURCE 01 and SOURCE 02 default to FreepClone's own ad-free
-  // player with quality pills (2026-12-10); ?player=2 keeps the
-  // official embed available as Player 2.
+  // SOURCE 01 and SOURCE 02 play through FreepClone's own ad-free
+  // player with quality pills (2026-12-10). Source 01 keeps its
+  // official embed as Player 2 (?player=2); Source 02's embed player
+  // was removed completely at the user's order the same day, so the
+  // own player is its only player.
   const hasOwnPlayer =
     (v.source === "fresh" || v.source === "gg") && Boolean(v.streams?.length);
-  const useOwnPlayer = hasOwnPlayer && searchParams.player !== "2";
+  const useOwnPlayer =
+    hasOwnPlayer && (v.source === "gg" || searchParams.player !== "2");
   const playerSrc = v.embedUrl;
   // Embeds load direct, sandboxed against popups. upload18 (XVIDAPI)
   // must NOT be sandboxed: its player detects the sandbox and refuses
@@ -54,12 +57,14 @@ export default async function WatchPage({
           >
             Player 1 · Own Player
           </Link>
-          <Link
-            href={`/watch/${v.source}/${params.slug}?player=2`}
-            className={`pill${useOwnPlayer ? "" : " active"}`}
-          >
-            Player 2 · {def.name}
-          </Link>
+          {v.source === "fresh" ? (
+            <Link
+              href={`/watch/${v.source}/${params.slug}?player=2`}
+              className={`pill${useOwnPlayer ? "" : " active"}`}
+            >
+              Player 2 · {def.name}
+            </Link>
+          ) : null}
         </div>
       ) : null}
       {useOwnPlayer && v.streams ? (
@@ -67,7 +72,11 @@ export default async function WatchPage({
           streams={v.streams}
           poster={v.thumb}
           title={v.title}
-          embedHref={`/watch/${v.source}/${params.slug}?player=2`}
+          embedHref={
+            v.source === "fresh"
+              ? `/watch/${v.source}/${params.slug}?player=2`
+              : undefined
+          }
           embedLabel={`Player 2 · ${def.name}`}
         />
       ) : v.source === "xhamster" && v.streams?.length ? (

@@ -38,9 +38,11 @@ built-in players (see Playback). No database, no API keys.
 
 ## Playback
 
-- **SOURCE 02 (FreePorn.GG)** — one player: the official FreePorn.GG
-  KVS embed. (The former Player 1, the FreePornVideos mirror embed,
-  was deleted completely on 2026-12-10.)
+- **SOURCE 02 (FreePorn.GG)** — one player: *Player 1 · Own Player*
+  (built 2026-12-10, same type as Source 01) — ad-free, no logo,
+  quality pills (480p / 720p / 2160p where available, default 480p),
+  streamed through `/api/gg-stream`. Both embed players were removed
+  completely on 2026-12-10; there is no Player 2 on Source 02.
 - **SOURCE 01 (FreshPorno)** — two players, switchable with pills on
   the watch page: *Player 1 · Own Player* (default, rebuilt
   2026-12-10) and *Player 2 · SOURCE 01* (the official KVS embed).
@@ -66,7 +68,7 @@ Player 1 and was removed with it on 2026-12-10.
 
 | Player | Ad blocking |
 | ------ | ----------- |
-| SOURCE 02 (FreePorn.GG embed) | Popups only — loads direct, sandboxed; in-player ads remain |
+| Player 1 · Own Player (SOURCE 02) | **Full** — own player, no ads at all; file streamed via `/api/gg-stream` |
 | Player 1 · Own Player (SOURCE 01) | **Full** — own player, no ads at all (start/pause ads gone); file streamed via `/api/fresh-stream` |
 | Player 2 · SOURCE 01 (FreshPorno embed) | Popups only — loads direct, sandboxed; its start and pause ads remain |
 | SOURCE 03 — XVIDAPI (upload18) | None — the player detects sandboxing and refuses to play, so it loads direct with no sandbox |
@@ -105,6 +107,18 @@ redirect requires). The last working page session is cached
 in-isolate for 5 minutes. All SOURCE 01 viewing bandwidth passes
 through this route.
 
+### SOURCE 02 own-player stream (`/api/gg-stream`)
+
+Same design for FreePorn.GG: `/api/gg-stream?id=<video-id>&q=<height>`
+fetches the GG video page, picks this video's own file for the
+requested quality (…_480m.mp4 / …_720m.mp4 / …_2160m.mp4; the 720p
+Download link is a second candidate), and streams it back relaying
+`Range` (seeking works), retrying the page+file cycle when the
+IP-signed link rejects a mismatched Cloudflare egress pairing. The
+last working session is cached in-isolate for 5 minutes. All
+SOURCE 02 viewing bandwidth passes through this route — note 2160p
+files are ~1 GB+, so 480p stays the default.
+
 ## Features
 
 - Home page with the latest videos from every source
@@ -132,6 +146,8 @@ through this route.
 - `/language/xvid/<code>`
 - `/api/fresh-stream?id=<video-id>&q=<height>` — SOURCE 01 own-player
   stream proxy (480 / 720 / 1080)
+- `/api/gg-stream?id=<video-id>&q=<height>` — SOURCE 02 own-player
+  stream proxy (480 / 720 / 2160)
 - `/dmca` — removal requests
 
 ## Run
