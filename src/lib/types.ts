@@ -27,7 +27,6 @@ export interface AggDetail extends AggVideo {
   sites: NamedLink[];
   models: NamedLink[];
   embedUrl: string;
-  altEmbedUrl?: string;
   streams?: StreamOption[];
   sourceUrl: string;
   related: AggVideo[];

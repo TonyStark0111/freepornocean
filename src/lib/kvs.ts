@@ -885,15 +885,11 @@ export async function getVideo(source: SourceId, slug: string): Promise<AggDetai
     tags: parseNamedLinks(html, "tags"),
     sites: source === "gg" ? parseNamedLinks(html, "sites") : parseNamedLinks(html, "channels"),
     models: parseNamedLinks(html, "models"),
-    // The FREEPORN.GG watch pages deliberately play through the sister
-    // site's player (freepornvideos.xxx) — same catalogue, same video IDs,
-    // embed not domain-locked (user's choice, 2026-11-29). FreshPorno keeps
-    // its own embed.
-    embedUrl:
-      source === "gg" ? `https://www.freepornvideos.xxx/embed/${embedId}` : `${base}/embed/${embedId}`,
-    // GG watch pages offer a Player 1 / Player 2 switch: Player 1 is the
-    // freepornvideos.xxx player above, Player 2 is freeporn.gg's own embed.
-    altEmbedUrl: source === "gg" ? `${base}/embed/${embedId}` : undefined,
+    // Every source plays through its own official embed. SOURCE 02's
+    // former Player 1 (the freepornvideos.xxx mirror embed) was deleted
+    // completely at the user's order on 2026-12-10; the freeporn.gg
+    // embed is now its only player.
+    embedUrl: `${base}/embed/${embedId}`,
     // FreshPorno watch pages default to FreepClone's own ad-free player
     // (rebuilt 2026-12-10 at the user's order; the embed's start/pause
     // ads cannot be removed). The embed stays as Player 2.

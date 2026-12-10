@@ -42,7 +42,7 @@ Some sources may block Cloudflare's shared egress IPs (xHamster
 bot-blocked them on Xreels, and RedGIFs rate-limited them), so
 after the first Pages deploy, check each source live on the
 pages.dev address — home feed, GG, FreshPorno, XVIDAPI and
-xHamster listings, a watch page per source, search, categories,
-and the /api/player proxy — before treating the deploy as done.
+xHamster listings, a watch page per source, search and categories
+— before treating the deploy as done.
 A source that works on Netlify may return empty or blocked pages
 from Cloudflare egress until checked.

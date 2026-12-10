@@ -31,45 +31,22 @@ export default async function WatchPage({
   const v = await getVideo(params.source, decodeURIComponent(params.slug));
   if (!v) notFound();
   const def = SOURCES[v.source];
-  const usePlayer2 = searchParams.player === "2" && Boolean(v.altEmbedUrl);
   // SOURCE 01 defaults to FreepClone's own ad-free player (the embed's
   // start/pause ads cannot be removed); ?player=2 keeps the official
-  // embed available as Player 2.
+  // embed available as Player 2. SOURCE 02 has a single player: its
+  // official embed (the former Player 1 was deleted 2026-12-10).
   const isFresh = v.source === "fresh" && Boolean(v.streams?.length);
   const useOwnPlayer = isFresh && searchParams.player !== "2";
-  const rawPlayerSrc = usePlayer2 ? (v.altEmbedUrl as string) : v.embedUrl;
-  // Only FreePornVideos embeds load through the ad-blocking player
-  // proxy (/api/player): their file links work from any network, so
-  // the cleaned player plays. FreePorn.GG and FreshPorno mint file
-  // links that only work for whoever fetched the embed page, so
-  // proxying them breaks playback ("video file not found") — they
-  // load direct instead, still sandboxed against popups. upload18
-  // (XVIDAPI) also loads direct and must NOT be sandboxed: its
-  // player detects the sandbox and refuses to play.
-  // PLAYER_ADBLOCK_ON_OFF=off bypasses the whole ad-blocking system:
-  // every embed loads directly with no sandbox (pre-feature behaviour).
+  const playerSrc = v.embedUrl;
+  // Embeds load direct, sandboxed against popups. upload18 (XVIDAPI)
+  // must NOT be sandboxed: its player detects the sandbox and refuses
+  // to play. PLAYER_ADBLOCK_ON_OFF=off removes the sandbox from every
+  // embed (pre-feature behaviour).
   const adBlock = adBlockEnabled();
-  const proxied = adBlock && /freepornvideos\.xxx/.test(rawPlayerSrc);
-  const playerSrc = proxied ? `/api/player?u=${encodeURIComponent(rawPlayerSrc)}` : rawPlayerSrc;
-  const noSandbox = !adBlock || /upload18\.net/.test(rawPlayerSrc);
+  const noSandbox = !adBlock || /upload18\.net/.test(playerSrc);
   return (
     <>
-      {v.altEmbedUrl ? (
-        <div className="pill-row player-switch">
-          <Link
-            href={`/watch/${v.source}/${params.slug}?player=1`}
-            className={`pill${usePlayer2 ? "" : " active"}`}
-          >
-            Player 1 · SOURCE 02
-          </Link>
-          <Link
-            href={`/watch/${v.source}/${params.slug}?player=2`}
-            className={`pill${usePlayer2 ? " active" : ""}`}
-          >
-            Player 2 · SOURCE 02
-          </Link>
-        </div>
-      ) : isFresh ? (
+      {isFresh ? (
         <div className="pill-row player-switch">
           <Link
             href={`/watch/${v.source}/${params.slug}?player=1`}

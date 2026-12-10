@@ -38,10 +38,9 @@ built-in players (see Playback). No database, no API keys.
 
 ## Playback
 
-- **SOURCE 02 (FreePorn.GG)** — two players, switchable with pills on
-  the watch page: *Player 1 · SOURCE 02* (default, the FreePornVideos
-  mirror embed) and *Player 2 ·
-  SOURCE 02*, both official KVS embeds of the same video.
+- **SOURCE 02 (FreePorn.GG)** — one player: the official FreePorn.GG
+  KVS embed. (The former Player 1, the FreePornVideos mirror embed,
+  was deleted completely on 2026-12-10.)
 - **SOURCE 01 (FreshPorno)** — two players, switchable with pills on
   the watch page: *Player 1 · Own Player* (default, rebuilt
   2026-12-10) and *Player 2 · SOURCE 01* (the official KVS embed).
@@ -58,43 +57,24 @@ built-in players (see Playback). No database, no API keys.
   printed on the video page instead, with quality pills (144p–1080p,
   default 480p).
 
-## Ad-blocking player system
+## Ad blocking
 
-Watch pages do not load the FreePornVideos embed directly. They load
-it through `/api/player`, a server route that fetches the embed page
-and cleans it before the browser sees it:
-
-- KVS player config: "quality" slots that are really click-traps (a
-  page URL flagged `*_redirect`, e.g. the fake 4K/720p entries) are
-  removed and the real file slots re-sequenced; advertising config
-  (`adv_*`, `*_vast`, popunder keys) is emptied; the logo's
-  click-through link is blanked.
-- Ad-network `<script>` tags and meta-refresh redirects are stripped.
-- An injected guard script disables popups (`window.open`), refuses
-  fetch/XHR/beacon requests to known ad networks, and removes ad
-  scripts/iframes the player injects later.
-- The watch-page iframe is also sandboxed (no popups, no top
-  navigation) as an outer cage.
-- Video files are never proxied — they stream directly from the
-  source CDN. If a source ever blocks the server-side fetch, the
-  route redirects to the original embed, so playback falls back to
-  the uncleaned player instead of breaking.
-
-Coverage is deliberately per-player, because the sources' file links
-behave differently:
+Embed iframes on watch pages are sandboxed (no popups, no top
+navigation). That is the whole embed-side system: the former
+`/api/player` cleaning proxy existed only for SOURCE 02's deleted
+Player 1 and was removed with it on 2026-12-10.
 
 | Player | Ad blocking |
 | ------ | ----------- |
-| Player 1 · SOURCE 02 (FreePornVideos embed) | **Full** — proxied + cleaned (its file links work from any network) |
-| Player 2 · SOURCE 02 (FreePorn.GG) | Popups only — its `get_file` links work only for the network that fetched the embed page, so proxying breaks playback ("video file not found"); it loads direct, still sandboxed |
+| SOURCE 02 (FreePorn.GG embed) | Popups only — loads direct, sandboxed; in-player ads remain |
 | Player 1 · Own Player (SOURCE 01) | **Full** — own player, no ads at all (start/pause ads gone); file streamed via `/api/fresh-stream` |
-| Player 2 · SOURCE 01 (FreshPorno embed) | Popups only — loads direct, still sandboxed; its start and pause ads remain |
+| Player 2 · SOURCE 01 (FreshPorno embed) | Popups only — loads direct, sandboxed; its start and pause ads remain |
 | SOURCE 03 — XVIDAPI (upload18) | None — the player detects sandboxing and refuses to play, so it loads direct with no sandbox |
 | SOURCE 04 (xHamster) | Not needed — own player, no ads |
 
 ### On/off switch
 
-The whole system is controlled by one environment variable:
+The sandbox is controlled by one environment variable:
 
 ```
 PLAYER_ADBLOCK_ON_OFF
@@ -102,14 +82,14 @@ PLAYER_ADBLOCK_ON_OFF
 
 - unset, `on`, `true`, `1` → **ON** (default)
 - `off`, `false`, `0`, `no` → **OFF**: every embed loads directly
-  with no proxy and no sandbox, exactly as before the feature existed
+  with no sandbox, exactly as before the feature existed
 
 Set it in the hosting dashboard (Cloudflare Pages → Settings →
 Environment variables, or Netlify → Site settings → Environment
 variables) and redeploy for the change to take effect. Note the
-switch only controls the embed cleaning/sandbox above — SOURCE 01's
-Own Player is ad-free either way, so setting it `on` never removed
-the FreshPorno embed's start/pause ads; Player 1 exists for that.
+switch only controls the sandbox above — SOURCE 01's Own Player is
+ad-free either way, so setting it `on` never removed the FreshPorno
+embed's start/pause ads; Player 1 exists for that.
 
 ### SOURCE 01 own-player stream (`/api/fresh-stream`)
 
@@ -150,7 +130,6 @@ through this route.
 - `/categories`, `/category/<source>/<slug>`
 - `/channel/<source>/<slug>`, `/network/<source>/<slug>`
 - `/language/xvid/<code>`
-- `/api/player?u=<embed-url>` — the ad-blocking player proxy
 - `/api/fresh-stream?id=<video-id>&q=<height>` — SOURCE 01 own-player
   stream proxy (480 / 720 / 1080)
 - `/dmca` — removal requests
