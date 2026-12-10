@@ -5,30 +5,40 @@
 //
 // How it works: FreshPorno's get_file links are signed for the network
 // that fetched the video page, so the browser can never use them
-// directly. This route therefore does both steps in one request: it
-// fetches the video page (which lists the direct file per quality),
-// picks the requested quality, then fetches that file itself and
-// streams it back, relaying Range both ways so seeking works. The
-// page fetch and the file fetch leave from the same server network,
-// which is what the signature checks.
+// directly. This route therefore does both steps itself: it fetches
+// the video page (which lists the direct file per quality, and sets
+// session cookies), picks the requested quality, then fetches that
+// file with the same cookies/referer and streams it back, relaying
+// Range both ways so seeking works.
 //
-// Candidates are cached in-isolate for 30s to avoid refetching the
-// page on every range request; if a cached link is rejected
-// (403/410), the page is refetched once and the file retried.
+// First live test (2026-12-10) got "Upstream 404" from the file host:
+// Cloudflare subrequests do not guarantee one egress IP, so the page
+// fetch and file fetch can leave from different addresses and the
+// signature check fails. The route therefore retries the whole
+// page+file cycle several times (each cycle re-rolls the egress
+// pairing), and caches the last working link+cookies in-isolate so
+// follow-up range requests try the known-good pairing first.
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
 
 const UA =
   "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
+const MAX_ATTEMPTS = 8;
 
 interface Candidate {
   height: number;
   url: string;
 }
 
-const cache = new Map<string, { at: number; candidates: Candidate[] }>();
-const CACHE_MS = 30_000;
+interface Session {
+  candidates: Candidate[];
+  cookie: string;
+  pageUrl: string;
+}
+
+const goodCache = new Map<string, { at: number; session: Session }>();
+const CACHE_MS = 60_000;
 
 function decodeUrl(u: string): string {
   return u.replace(/&amp;/g, "&").replace(/\\\//g, "/");
@@ -56,19 +66,30 @@ function parseCandidates(html: string, id: string): Candidate[] {
     .sort((a, b) => a.height - b.height);
 }
 
-async function fetchCandidates(id: string, fresh: boolean): Promise<Candidate[]> {
-  const hit = cache.get(id);
-  if (!fresh && hit && Date.now() - hit.at < CACHE_MS) return hit.candidates;
-  const pageUrl = `https://freshporno.org/videos/${id}/x/`;
-  const res = await fetch(pageUrl, {
+function cookieHeader(res: Response): string {
+  const anyHeaders = res.headers as Headers & {
+    getSetCookie?: () => string[];
+  };
+  const raw =
+    typeof anyHeaders.getSetCookie === "function"
+      ? anyHeaders.getSetCookie()
+      : [res.headers.get("set-cookie") || ""];
+  return raw
+    .map((c) => c.split(";")[0].trim())
+    .filter(Boolean)
+    .join("; ");
+}
+
+async function fetchSession(id: string): Promise<Session | null> {
+  const res = await fetch(`https://freshporno.org/videos/${id}/x/`, {
     headers: { "User-Agent": UA, Accept: "text/html,application/xhtml+xml" },
     redirect: "follow",
   });
-  if (!res.ok) return [];
+  if (!res.ok) return null;
   const html = await res.text();
   const candidates = parseCandidates(html, id);
-  if (candidates.length) cache.set(id, { at: Date.now(), candidates });
-  return candidates;
+  if (!candidates.length) return null;
+  return { candidates, cookie: cookieHeader(res), pageUrl: res.url };
 }
 
 function pick(candidates: Candidate[], q: number): Candidate | null {
@@ -82,15 +103,16 @@ function pick(candidates: Candidate[], q: number): Candidate | null {
 
 async function streamFile(
   req: Request,
+  session: Session,
   candidate: Candidate,
-  id: string,
 ): Promise<Response> {
   const headers: Record<string, string> = {
     "User-Agent": UA,
-    Referer: `https://freshporno.org/videos/${id}/x/`,
+    Referer: session.pageUrl,
     Accept: "video/mp4,video/*,*/*",
     "Accept-Encoding": "identity",
   };
+  if (session.cookie) headers.Cookie = session.cookie;
   const range = req.headers.get("range");
   if (range) headers.Range = range;
   return fetch(candidate.url, { headers, redirect: "follow" });
@@ -102,34 +124,45 @@ async function handle(req: Request): Promise<Response> {
   const q = Number(url.searchParams.get("q") || 720);
   if (!/^\d+$/.test(id)) return new Response("Bad id", { status: 400 });
 
-  let candidates = await fetchCandidates(id, false);
-  let candidate = pick(candidates, q);
-  if (!candidate) return new Response("No stream found", { status: 502 });
-
-  let upstream = await streamFile(req, candidate, id);
-  if (upstream.status === 403 || upstream.status === 410 || upstream.status === 404) {
-    // Signed link rejected (stale cache / different egress): refetch
-    // the page for a fresh signature and retry once.
-    candidates = await fetchCandidates(id, true);
-    candidate = pick(candidates, q);
-    if (candidate) upstream = await streamFile(req, candidate, id);
+  let lastStatus = 0;
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    let session: Session | null = null;
+    if (attempt === 1) {
+      const hit = goodCache.get(id);
+      if (hit && Date.now() - hit.at < CACHE_MS) session = hit.session;
+    }
+    if (!session) session = await fetchSession(id);
+    if (!session) continue;
+    const candidate = pick(session.candidates, q);
+    if (!candidate) continue;
+    const upstream = await streamFile(req, session, candidate);
+    lastStatus = upstream.status;
+    if (upstream.ok || upstream.status === 206) {
+      goodCache.set(id, { at: Date.now(), session });
+      const out = new Headers();
+      out.set("Content-Type", upstream.headers.get("content-type") || "video/mp4");
+      for (const h of ["content-length", "content-range", "accept-ranges"]) {
+        const v = upstream.headers.get(h);
+        if (v) out.set(h, v);
+      }
+      if (!out.has("accept-ranges")) out.set("Accept-Ranges", "bytes");
+      out.set("Cache-Control", "no-store");
+      out.set("X-Stream-Attempts", String(attempt));
+      return new Response(req.method === "HEAD" ? null : upstream.body, {
+        status: upstream.status,
+        headers: out,
+      });
+    }
+    // Signature rejected (egress mismatch): drop any cached session
+    // and re-roll with a fresh page fetch.
+    goodCache.delete(id);
+    try {
+      await upstream.body?.cancel();
+    } catch {
+      /* already closed */
+    }
   }
-  if (!upstream.ok && upstream.status !== 206) {
-    return new Response(`Upstream ${upstream.status}`, { status: 502 });
-  }
-
-  const out = new Headers();
-  out.set("Content-Type", upstream.headers.get("content-type") || "video/mp4");
-  for (const h of ["content-length", "content-range", "accept-ranges"]) {
-    const v = upstream.headers.get(h);
-    if (v) out.set(h, v);
-  }
-  if (!out.has("accept-ranges")) out.set("Accept-Ranges", "bytes");
-  out.set("Cache-Control", "no-store");
-  return new Response(req.method === "HEAD" ? null : upstream.body, {
-    status: upstream.status,
-    headers: out,
-  });
+  return new Response(`Upstream ${lastStatus || "unreachable"}`, { status: 502 });
 }
 
 export async function GET(req: Request): Promise<Response> {
