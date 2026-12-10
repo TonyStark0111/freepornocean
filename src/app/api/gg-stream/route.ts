@@ -61,12 +61,13 @@ function parseCandidates(html: string, id: string): Candidate[] {
     seen.add(url);
     out.push({ height: Number(own[1] || 480), url });
   }
-  // Download links first within each quality (they answered server
-  // fetches most reliably on Source 01), then the player links.
+  // Player links first within each quality, Download link as the
+  // second candidate (live test 2026-12-10: 480p player link streamed
+  // 206 from Cloudflare on attempt 1).
   return out.sort(
     (a, b) =>
       a.height - b.height ||
-      Number(b.url.includes("download=")) - Number(a.url.includes("download=")),
+      Number(a.url.includes("download=")) - Number(b.url.includes("download=")),
   );
 }
 
@@ -133,16 +134,30 @@ async function handle(req: Request): Promise<Response> {
   if (!/^\d+$/.test(id)) return new Response("Bad id", { status: 400 });
 
   let lastStatus = 0;
+  let lastError = "";
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     let session: Session | null = null;
     if (attempt === 1) {
       const hit = goodCache.get(id);
       if (hit && Date.now() - hit.at < CACHE_MS) session = hit.session;
     }
-    if (!session) session = await fetchSession(id);
+    if (!session) {
+      try {
+        session = await fetchSession(id);
+      } catch (e) {
+        lastError = e instanceof Error ? e.message : String(e);
+        continue;
+      }
+    }
     if (!session) continue;
     for (const candidate of pickAll(session.candidates, q)) {
-      const upstream = await streamFile(req, session, candidate);
+      let upstream: Response;
+      try {
+        upstream = await streamFile(req, session, candidate);
+      } catch (e) {
+        lastError = e instanceof Error ? e.message : String(e);
+        continue;
+      }
       lastStatus = upstream.status;
       if (upstream.ok || upstream.status === 206) {
         goodCache.set(id, { at: Date.now(), session });
@@ -170,7 +185,10 @@ async function handle(req: Request): Promise<Response> {
     // and re-roll with a fresh page fetch.
     goodCache.delete(id);
   }
-  return new Response(`Upstream ${lastStatus || "unreachable"}`, { status: 502 });
+  return new Response(
+    `Upstream ${lastStatus || "unreachable"}${lastError ? `: ${lastError}` : ""}`,
+    { status: 502 },
+  );
 }
 
 export async function GET(req: Request): Promise<Response> {
