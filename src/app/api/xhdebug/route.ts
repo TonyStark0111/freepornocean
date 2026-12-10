@@ -49,15 +49,17 @@ export async function GET(req: Request) {
       const counts: Record<string, number> = {};
       for (const k of KEYS) counts[k] = html.toLowerCase().split(k.toLowerCase()).length - 1;
       const hosts = new Set<string>();
-      for (const m of html.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) {
-        if (/cdn|xhcdn|static|img|thumb/i.test(m[1])) hosts.add(m[1]);
+      const hostRe = /https?:\/\/([a-z0-9.-]+)/gi;
+      let hm: RegExpExecArray | null;
+      while ((hm = hostRe.exec(html)) !== null) {
+        if (/cdn|xhcdn|static|img|thumb/i.test(hm[1])) hosts.add(hm[1]);
       }
       out.push({
         base,
         status: res.status,
         length: html.length,
         counts,
-        mediaHosts: [...hosts].slice(0, 20),
+        mediaHosts: Array.from(hosts).slice(0, 20),
         snipVideoModel: snippet(html, "videoModel"),
         snipHls: snippet(html, "hls"),
         snipDownload: snippet(html, "download"),
