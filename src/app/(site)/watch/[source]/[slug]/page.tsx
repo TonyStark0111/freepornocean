@@ -5,6 +5,7 @@ import { getVideo, isSourceId, SOURCES } from "@/lib/kvs";
 import { adBlockEnabled } from "@/lib/adblock";
 import VideoGrid from "@/components/VideoGrid";
 import HlsPlayer from "@/components/HlsPlayer";
+import OwnPlayer from "@/components/OwnPlayer";
 
 export const dynamic = "force-dynamic";
 export const runtime = "edge";
@@ -31,6 +32,11 @@ export default async function WatchPage({
   if (!v) notFound();
   const def = SOURCES[v.source];
   const usePlayer2 = searchParams.player === "2" && Boolean(v.altEmbedUrl);
+  // SOURCE 01 defaults to FreepClone's own ad-free player (the embed's
+  // start/pause ads cannot be removed); ?player=2 keeps the official
+  // embed available as Player 2.
+  const isFresh = v.source === "fresh" && Boolean(v.streams?.length);
+  const useOwnPlayer = isFresh && searchParams.player !== "2";
   const rawPlayerSrc = usePlayer2 ? (v.altEmbedUrl as string) : v.embedUrl;
   // Only FreePornVideos embeds load through the ad-blocking player
   // proxy (/api/player): their file links work from any network, so
@@ -63,8 +69,30 @@ export default async function WatchPage({
             Player 2 · SOURCE 02
           </Link>
         </div>
+      ) : isFresh ? (
+        <div className="pill-row player-switch">
+          <Link
+            href={`/watch/${v.source}/${params.slug}?player=1`}
+            className={`pill${useOwnPlayer ? " active" : ""}`}
+          >
+            Player 1 · Own Player
+          </Link>
+          <Link
+            href={`/watch/${v.source}/${params.slug}?player=2`}
+            className={`pill${useOwnPlayer ? "" : " active"}`}
+          >
+            Player 2 · SOURCE 01
+          </Link>
+        </div>
       ) : null}
-      {v.streams?.length ? (
+      {useOwnPlayer && v.streams ? (
+        <OwnPlayer
+          streams={v.streams}
+          poster={v.thumb}
+          title={v.title}
+          embedHref={`/watch/${v.source}/${params.slug}?player=2`}
+        />
+      ) : v.source === "xhamster" && v.streams?.length ? (
         <HlsPlayer streams={v.streams} poster={v.thumb} title={v.title} />
       ) : (
         <div className="player-block">
