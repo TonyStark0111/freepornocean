@@ -4,13 +4,36 @@ export const runtime = "edge";
 export const dynamic = "force-dynamic";
 
 // TEMPORARY diagnostic (added 2026-12-10, remove after Source 4 fix):
-// shows what each xHamster host actually returns to THIS server's
-// network for a given video slug — status, final URL, page size, and
-// whether the HLS template is present. No stream URLs are returned,
-// only the template's host.
+// xHamster serves full pages to this server's network but WITHOUT the
+// HLS template it serves elsewhere. This inspects what stream-related
+// data the page DOES carry: key presence counts and short snippets
+// around the interesting keys. Snippets are truncated and any long
+// token-like runs are masked.
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
-const BASES = ["https://xhamster.com", "https://xhamster2.com", "https://xhamster.desi"];
+const BASES = ["https://xhamster.com", "https://xhamster2.com"];
+const KEYS = [
+  "videoModel",
+  "m3u8",
+  "hls",
+  "manifest",
+  "stream",
+  "download",
+  "embed",
+  "xplayer",
+  "initials",
+  "sources",
+  "cdn",
+];
+
+function mask(s: string): string {
+  return s.replace(/[A-Za-z0-9+/=_-]{40,}/g, "<TOKEN>");
+}
+function snippet(html: string, key: string): string | null {
+  const i = html.toLowerCase().indexOf(key.toLowerCase());
+  if (i < 0) return null;
+  return mask(html.slice(Math.max(0, i - 20), i + 300)).replace(/\s+/g, " ");
+}
 
 export async function GET(req: Request) {
   const slug = new URL(req.url).searchParams.get("slug") || "";
@@ -23,21 +46,21 @@ export async function GET(req: Request) {
         redirect: "follow",
       });
       const html = await res.text();
-      const plain = html.replace(/\\\//g, "/").replace(/\\u002[fF]/g, "/");
-      const tpl = /(https:\/\/[^\s"'\\]+\.xhcdn\.com\/[^\s"'\\]+?\.m3u8)/.exec(plain)?.[1];
-      const anyM3u8 = /([a-z0-9.-]+\.[a-z]{2,}\/[^\s"'\\]{0,60}?\.m3u8)/i.exec(plain)?.[1];
+      const counts: Record<string, number> = {};
+      for (const k of KEYS) counts[k] = html.toLowerCase().split(k.toLowerCase()).length - 1;
+      const hosts = new Set<string>();
+      for (const m of html.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) {
+        if (/cdn|xhcdn|static|img|thumb/i.test(m[1])) hosts.add(m[1]);
+      }
       out.push({
         base,
         status: res.status,
-        finalUrl: res.url,
         length: html.length,
-        hasTPL: plain.includes("_TPL_"),
-        tplHost: tpl ? new URL(tpl).host : null,
-        tplHasData: tpl ? tpl.includes("/data=") : null,
-        anyM3u8Host: anyM3u8 ? anyM3u8.split("/")[0] : null,
-        hasOgTitle: html.includes("og:title"),
-        hasVideoModel: html.includes("videoModel"),
-        hasThumbProps: html.includes("videoThumbProps"),
+        counts,
+        mediaHosts: [...hosts].slice(0, 20),
+        snipVideoModel: snippet(html, "videoModel"),
+        snipHls: snippet(html, "hls"),
+        snipDownload: snippet(html, "download"),
       });
     } catch (e) {
       out.push({ base, error: String(e).slice(0, 200) });
