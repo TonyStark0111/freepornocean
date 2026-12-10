@@ -4,8 +4,8 @@ A Next.js aggregator in the style of FreePorn.GG / FreshPorno. It hosts
 **nothing**: catalogues and metadata are scraped live from the source
 sites (with a short in-memory cache), thumbnails load from the sources'
 own CDNs, and videos play through the sources' official embeds or —
-for SOURCE 04 (xHamster) — a built-in player fed by its direct HLS
-streams. No database, no API keys.
+for SOURCE 01 (FreshPorno) and SOURCE 04 (xHamster) — FreepClone's own
+built-in players (see Playback). No database, no API keys.
 
 ## Sources
 
@@ -42,7 +42,16 @@ streams. No database, no API keys.
   the watch page: *Player 1 · SOURCE 02* (default, the FreePornVideos
   mirror embed) and *Player 2 ·
   SOURCE 02*, both official KVS embeds of the same video.
-- **SOURCE 01 (FreshPorno)** — official KVS embed.
+- **SOURCE 01 (FreshPorno)** — two players, switchable with pills on
+  the watch page: *Player 1 · Own Player* (default, rebuilt
+  2026-12-10) and *Player 2 · SOURCE 01* (the official KVS embed).
+  The embed carries a start ad and a pause ad that no setting can
+  remove, and cleaning it breaks playback, so Player 1 plays the
+  video file in FreepClone's own player instead — no ads, no logo —
+  with quality pills (480p / 720p / 1080p where available, default
+  480p so it starts fast on mobile data). The file is streamed
+  through `/api/fresh-stream` (see below), so first play can take a
+  few seconds to buffer.
 - **SOURCE 03 (XVIDAPI)** — the upload18.net embed.
 - **SOURCE 04 (xHamster)** — FreepClone's own player (hls.js): xHamster's embeds
   never actually play, so the watch page plays the direct HLS stream
@@ -78,7 +87,8 @@ behave differently:
 | ------ | ----------- |
 | Player 1 · SOURCE 02 (FreePornVideos embed) | **Full** — proxied + cleaned (its file links work from any network) |
 | Player 2 · SOURCE 02 (FreePorn.GG) | Popups only — its `get_file` links work only for the network that fetched the embed page, so proxying breaks playback ("video file not found"); it loads direct, still sandboxed |
-| SOURCE 01 (FreshPorno) | Popups only — same file-link binding as SOURCE 02; loads direct, still sandboxed (its pre-roll remains) |
+| Player 1 · Own Player (SOURCE 01) | **Full** — own player, no ads at all (start/pause ads gone); file streamed via `/api/fresh-stream` |
+| Player 2 · SOURCE 01 (FreshPorno embed) | Popups only — loads direct, still sandboxed; its start and pause ads remain |
 | SOURCE 03 — XVIDAPI (upload18) | None — the player detects sandboxing and refuses to play, so it loads direct with no sandbox |
 | SOURCE 04 (xHamster) | Not needed — own player, no ads |
 
@@ -94,8 +104,26 @@ PLAYER_ADBLOCK_ON_OFF
 - `off`, `false`, `0`, `no` → **OFF**: every embed loads directly
   with no proxy and no sandbox, exactly as before the feature existed
 
-Set it in the Netlify dashboard (Site settings → Environment
-variables) and redeploy for the change to take effect.
+Set it in the hosting dashboard (Cloudflare Pages → Settings →
+Environment variables, or Netlify → Site settings → Environment
+variables) and redeploy for the change to take effect. Note the
+switch only controls the embed cleaning/sandbox above — SOURCE 01's
+Own Player is ad-free either way, so setting it `on` never removed
+the FreshPorno embed's start/pause ads; Player 1 exists for that.
+
+### SOURCE 01 own-player stream (`/api/fresh-stream`)
+
+FreshPorno's bare `get_file` URLs answer 404 outside its official
+player (referer/fetch-destination check), even to a server fetch
+carrying the page's cookies. The video page's **Download links**
+(`…/<id>_720p.mp4/?download=…`) do answer server fetches, so
+`/api/fresh-stream?id=<video-id>&q=<height>` fetches the video page,
+picks the requested quality's download link, and streams the file
+back relaying `Range` both ways (seeking works; plain non-range
+requests are converted to `bytes=0-` upstream, which the download
+redirect requires). The last working page session is cached
+in-isolate for 5 minutes. All SOURCE 01 viewing bandwidth passes
+through this route.
 
 ## Features
 
@@ -123,6 +151,8 @@ variables) and redeploy for the change to take effect.
 - `/channel/<source>/<slug>`, `/network/<source>/<slug>`
 - `/language/xvid/<code>`
 - `/api/player?u=<embed-url>` — the ad-blocking player proxy
+- `/api/fresh-stream?id=<video-id>&q=<height>` — SOURCE 01 own-player
+  stream proxy (480 / 720 / 1080)
 - `/dmca` — removal requests
 
 ## Run
@@ -137,7 +167,11 @@ No environment variables or database are required. Optional:
 `NEXT_PUBLIC_SITE_NAME`, `NEXT_PUBLIC_SITE_URL`,
 `PLAYER_ADBLOCK_ON_OFF` (see above).
 
-## Deploy (Netlify)
+## Deploy
 
-Build command `npm run build`, publish `.next`, Node 20 — see
-`netlify.toml`.
+Live on **Cloudflare Pages**: https://freepclone.pages.dev
+(build `npm run pages:build`, output `.vercel/output/static`,
+`nodejs_compat` — see `CLOUDFLARE.md`). Pushing to `main` redeploys.
+
+Netlify also works: build command `npm run build`, publish `.next`,
+Node 20 — see `netlify.toml`.
