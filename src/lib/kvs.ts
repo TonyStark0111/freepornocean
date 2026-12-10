@@ -38,12 +38,16 @@ export const SOURCES: Record<SourceId, SourceDef> = {
 };
 export const SOURCE_LIST: SourceDef[] = [SOURCES.fresh, SOURCES.gg, SOURCES.xvid, SOURCES.xhamster];
 
-// xhamster.com bot-blocks some server networks (Cloudflare Pages egress
-// gets non-200s / empty shells from it), while xHamster's official
-// mirrors xhamster2.com and xhamster.desi serve identical paths and
-// slugs — so every xHamster fetch tries each host in order and uses
-// the first usable response (see fetchXh below).
-const XH_BASES = ["https://xhamster.com", "https://xhamster2.com", "https://xhamster.desi"];
+// Source 04 aggregator hosts, in the owner's priority order (set
+// 2026-12-10): xhamster46.desi FIRST, xhamster.com second. Both serve
+// identical paths and slugs, so every xHamster fetch tries each host
+// in this order and uses the first usable response (see fetchXh
+// below). xhamster46.desi is first because xhamster.com bot-blocks
+// some server networks (Cloudflare Pages egress gets stream-less
+// pages / 503s from it), while the .desi host serves full pages with
+// the HLS stream template — verified live 2026-12-10, including a
+// valid 720p H264 playlist for a video that is AV1-only via .com.
+const XH_BASES = ["https://xhamster46.desi", "https://xhamster.com"];
 
 export type SortId = "latest" | "popular" | "top";
 export const SORTS: { id: SortId; label: string }[] = [
@@ -724,10 +728,16 @@ function xhStreamsFromHtml(html: string): { tpl: string; streams: StreamOption[]
   const seenQ = new Set<string>();
   const opts: StreamOption[] = [];
   for (const part of multi.split(",")) {
-    const label = part.split(":")[1]?.trim();
-    if (!label || !/^\d+p$/.test(label) || seenQ.has(label)) continue;
+    // The token after the dimensions is the exact string that replaces
+    // _TPL_ in the URL. It is usually a plain "480p", but some CDN
+    // assignments suffix it ("480p.7700b") — those URLs are valid too
+    // (verified 2026-12-10), so keep the raw token for the URL and the
+    // plain \d+p part as the display label.
+    const rawLabel = part.split(":")[1]?.trim();
+    const label = rawLabel?.match(/^(\d+p)/)?.[1];
+    if (!rawLabel || !label || seenQ.has(label)) continue;
     seenQ.add(label);
-    opts.push({ label, url: tplRaw.replace("_TPL_", label) });
+    opts.push({ label, url: tplRaw.replace("_TPL_", rawLabel) });
   }
   opts.sort((a, b) => parseInt(a.label) - parseInt(b.label));
   return opts.length ? { tpl: tplRaw, streams: opts } : null;
@@ -821,7 +831,7 @@ async function getXhVideo(slug: string): Promise<AggDetail | null> {
   const viewsRaw = first(html, /"views":(\d+)/);
   const cats: NamedLink[] = [];
   const seenCat = new Set<string>();
-  const catRe = /href="https:\/\/xhamster\.com\/categories\/([a-z0-9-]+)"/g;
+  const catRe = /href="https:\/\/[a-z0-9.-]+\/categories\/([a-z0-9-]+)"/g;
   let cm: RegExpExecArray | null;
   while ((cm = catRe.exec(html)) !== null) {
     if (seenCat.has(cm[1])) continue;
