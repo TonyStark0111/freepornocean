@@ -10,10 +10,11 @@ Worker keys (`main`, `workers_dev`) — Pages rejects those.
 The Netlify deploy is unaffected: the plain build is just
 `next build`, and `netlify.toml` is unchanged.
 
-Measured bundle (`npm run pages:build`): `.vercel/output/static`
-is ~3.5 MiB total (3,404,704 bytes), of which the `_worker.js`
-functions bundle is ~1.9 MiB (1,936,936 bytes) — comfortably under
-the Pages limits. All 15 routes are edge functions.
+Measured bundle (`npm run pages:build`, 2026-12-10 after the
+SOURCE 02 own player): `.vercel/output/static` is ~3.5 MiB total
+(3,410,971 bytes), of which the `_worker.js` functions bundle is
+~1.9 MiB (1,941,538 bytes) — comfortably under the Pages limits.
+All 15 routes are edge functions.
 
 ## One-time setup (Cloudflare dashboard)
 
