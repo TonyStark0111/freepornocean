@@ -29,6 +29,10 @@ export default function HlsPlayer({
   })();
   const [sel, setSel] = useState(defaultIdx);
   const [failed, setFailed] = useState(false);
+  // Some videos are published AV1-only (every quality is a .av1.
+  // stream); many devices/browsers can't decode AV1 via MSE, so a
+  // fatal load error on one of those gets its own honest message.
+  const av1 = streams.some((s) => s.url.includes(".av1."));
   const videoRef = useRef<HTMLVideoElement>(null);
   const firstRef = useRef(true);
 
@@ -103,7 +107,9 @@ export default function HlsPlayer({
       </div>
       {failed ? (
         <p className="empty">
-          This stream could not be loaded. Try another quality.
+          {av1
+            ? "This stream could not be loaded — this video is only available in AV1, which this device or browser can't decode."
+            : "This stream could not be loaded. Try another quality."}
         </p>
       ) : null}
     </>

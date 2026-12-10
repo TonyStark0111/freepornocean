@@ -38,6 +38,13 @@ export const SOURCES: Record<SourceId, SourceDef> = {
 };
 export const SOURCE_LIST: SourceDef[] = [SOURCES.fresh, SOURCES.gg, SOURCES.xvid, SOURCES.xhamster];
 
+// xhamster.com bot-blocks some server networks (Cloudflare Pages egress
+// gets non-200s / empty shells from it), while xHamster's official
+// mirrors xhamster2.com and xhamster.desi serve identical paths and
+// slugs — so every xHamster fetch tries each host in order and uses
+// the first usable response (see fetchXh below).
+const XH_BASES = ["https://xhamster.com", "https://xhamster2.com", "https://xhamster.desi"];
+
 export type SortId = "latest" | "popular" | "top";
 export const SORTS: { id: SortId; label: string }[] = [
   { id: "latest", label: "Latest" },
@@ -89,6 +96,28 @@ async function fetchText(url: string, ttlMs: number): Promise<string> {
   if (cache.size > 500) cache.clear();
   cache.set(url, { at: Date.now(), text });
   return text;
+}
+
+// Fetch a path (e.g. "/newest", "/videos/<slug>") from the xHamster
+// hosts in XH_BASES order. Returns the first response that passes
+// `good` (or the first response at all when no check is given); if no
+// host passes, the longest successful response is returned as a
+// fallback (a longer page is likelier to be the full page than a
+// rate-limit shell). Throws only when every host's fetch throws.
+async function fetchXh(path: string, ttlMs: number, good?: (html: string) => boolean): Promise<string> {
+  let longest = "";
+  let lastError: unknown;
+  for (const base of XH_BASES) {
+    try {
+      const html = await fetchText(base + path, ttlMs);
+      if (!good || good(html)) return html;
+      if (html.length > longest.length) longest = html;
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  if (longest) return longest;
+  throw lastError ?? new Error(`fetchXh ${path}: all hosts failed`);
 }
 
 export function decodeEntities(s: string): string {
@@ -429,22 +458,31 @@ async function fetchList(url: string, source: SourceId, nextUrl?: string): Promi
   }
 }
 
+async function listXh(sort: SortId, page: number): Promise<ListResult> {
+  const path = listUrl("xhamster", sort, page).slice(SOURCES.xhamster.base.length);
+  try {
+    const html = await fetchXh(path, 5 * 60_000, (h) => h.includes("videoThumbProps"));
+    const videos = parseXhCards(html);
+    return { videos, hasNext: videos.length >= 20 };
+  } catch {
+    return { videos: [], hasNext: false };
+  }
+}
+
 export function listVideos(source: SourceId, sort: SortId, page: number): Promise<ListResult> {
   const p = Math.max(1, page);
   if (source === "xvid") return xvidApiList({}, p);
+  if (source === "xhamster") return listXh(sort, p);
   return fetchList(listUrl(source, sort, p), source, listUrl(source, sort, p + 1));
 }
 
 async function searchXh(q: string, page: number): Promise<ListResult> {
-  const url = searchUrl("xhamster", q, page);
+  const path = searchUrl("xhamster", q, page).slice(SOURCES.xhamster.base.length);
   try {
-    let html = await fetchText(url, 5 * 60_000);
-    // Same intermittent ~34 KB shell as the video pages: bust and retry
-    // once so a shell doesn't read as "no results".
-    if (!html.includes("videoThumbProps") && html.length < 60_000) {
-      cache.delete(url);
-      html = await fetchText(url, 5 * 60_000);
-    }
+    // fetchXh's `good` check covers the intermittent ~34 KB shell: a
+    // shell has no videoThumbProps, so the next mirror host is tried
+    // instead of the shell reading as "no results".
+    const html = await fetchXh(path, 5 * 60_000, (h) => h.includes("videoThumbProps"));
     const videos = parseXhCards(html);
     return { videos, hasNext: videos.length >= 20 };
   } catch {
@@ -511,17 +549,12 @@ export function searchVideos(source: SourceId, q: string, page: number): Promise
 }
 
 async function listCategoryXh(slug: string, page: number, sort: XhCatSort): Promise<ListResult> {
-  const { base } = SOURCES.xhamster;
   const seg = sort === "latest" ? "/newest" : sort === "popular" ? "/most-viewed" : sort === "top" ? "/best" : "";
-  const url = page <= 1 ? `${base}/categories/${slug}${seg}` : `${base}/categories/${slug}${seg}/${page}`;
+  const path = page <= 1 ? `/categories/${slug}${seg}` : `/categories/${slug}${seg}/${page}`;
   try {
-    let html = await fetchText(url, 5 * 60_000);
-    // Same intermittent shell as search: bust and retry once so a shell
-    // doesn't read as an empty category (and sit in the cache for 5 min).
-    if (!html.includes("videoThumbProps") && html.length < 60_000) {
-      cache.delete(url);
-      html = await fetchText(url, 5 * 60_000);
-    }
+    // Same `good` check as search: a shell page must not read as an
+    // empty category.
+    const html = await fetchXh(path, 5 * 60_000, (h) => h.includes("videoThumbProps"));
     const videos = parseXhCards(html);
     return { videos, hasNext: videos.length >= 20 };
   } catch {
@@ -540,10 +573,10 @@ export async function getCategories(source: SourceId): Promise<Category[]> {
   const { base } = SOURCES[source];
   if (source === "xhamster") {
     try {
-      const html = await fetchText(`${base}/categories`, 60 * 60_000);
+      const html = await fetchXh("/categories", 60 * 60_000, (h) => h.length >= 60_000);
       const out: Category[] = [];
       const seen = new Set<string>();
-      const re = /"name":"([^"]{2,40})","thumb":"https:[^"]+","iconNamePhp":[^,]+,"iconColor":[^,]+,"url":"https:\/\/xhamster\.com\/categories\/([a-z0-9-]+)"/g;
+      const re = /"name":"([^"]{2,40})","thumb":"https:[^"]+","iconNamePhp":[^,]+,"iconColor":[^,]+,"url":"https:\/\/[a-z0-9.-]+\/categories\/([a-z0-9-]+)"/g;
       let m: RegExpExecArray | null;
       while ((m = re.exec(html)) !== null) {
         if (seen.has(m[2])) continue;
@@ -553,7 +586,7 @@ export async function getCategories(source: SourceId): Promise<Category[]> {
       }
       if (out.length < 10) {
         // Fallback: slugs only, prettified.
-        const re2 = /https:\/\/xhamster\.com\/categories\/([a-z0-9-]{2,40})/g;
+        const re2 = /https:\/\/[a-z0-9.-]+\/categories\/([a-z0-9-]{2,40})/g;
         while ((m = re2.exec(html)) !== null) {
           if (seen.has(m[1])) continue;
           seen.add(m[1]);
@@ -732,12 +765,20 @@ async function getXhVideo(slug: string): Promise<AggDetail | null> {
   let html = "";
   let portable: StreamOption[] | undefined;
   let bound: StreamOption[] | undefined;
+  let fetched = false;
+  // Attempts cycle through XH_BASES (xhamster.com, then its mirrors):
+  // a host that bot-blocks this server's network throws on fetch, and
+  // that must not abort the whole lookup — the next attempt's host may
+  // serve the full page. Only when every attempt throws is there
+  // nothing to show (return null below, as before).
   for (let attempt = 0; attempt < 4; attempt++) {
-    if (attempt > 0) cache.delete(sourceUrl);
+    const attemptUrl = `${XH_BASES[attempt % XH_BASES.length]}/videos/${slug}`;
+    if (attempt > 0) cache.delete(attemptUrl);
     try {
-      html = await fetchText(sourceUrl, 30 * 60_000);
+      html = await fetchText(attemptUrl, 30 * 60_000);
+      fetched = true;
     } catch {
-      return null;
+      continue;
     }
     const found = xhStreamsFromHtml(html);
     if (!found) {
@@ -754,6 +795,7 @@ async function getXhVideo(slug: string): Promise<AggDetail | null> {
     const check = found.streams.find((s) => s.label === "480p") ?? found.streams[found.streams.length - 1];
     if (await xhPlaylistOk(check.url)) break; // verified — accept at once
   }
+  if (!fetched) return null; // every host threw — nothing to show
   const streams = portable ?? bound;
   // The embed code is the trailing segment of the watch slug (the whole
   // segment for code-only URLs); xHamster embeds are a public program and
