@@ -24,8 +24,11 @@ export default function OwnPlayer({
   embedHref: string;
 }) {
   const defaultIdx = (() => {
-    const i720 = streams.findIndex((s) => s.label === "720p");
-    return i720 >= 0 ? i720 : streams.length - 1;
+    // 480p first: the stream proxies through our server, so the
+    // smaller file starts much faster on mobile data. 720p/1080p
+    // stay one tap away on the quality pills.
+    const i480 = streams.findIndex((s) => s.label === "480p");
+    return i480 >= 0 ? i480 : 0;
   })();
   const [sel, setSel] = useState(defaultIdx);
   const [failed, setFailed] = useState(false);
@@ -65,7 +68,7 @@ export default function OwnPlayer({
             className="player-video"
             controls
             playsInline
-            preload="none"
+            preload="metadata"
             poster={poster}
             title={title}
             src={streams[sel].url}

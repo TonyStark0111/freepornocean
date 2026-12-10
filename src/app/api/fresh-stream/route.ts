@@ -38,7 +38,7 @@ interface Session {
 }
 
 const goodCache = new Map<string, { at: number; session: Session }>();
-const CACHE_MS = 60_000;
+const CACHE_MS = 5 * 60_000;
 
 function decodeUrl(u: string): string {
   return u.replace(/&amp;/g, "&").replace(/\\\//g, "/");
@@ -128,8 +128,9 @@ async function streamFile(
     "Accept-Encoding": "identity",
   };
   if (session.cookie) headers.Cookie = session.cookie;
-  const range = req.headers.get("range");
-  if (range) headers.Range = range;
+  // Always range upstream: a plain GET through the download redirect
+  // fails (live-verified 2026-12-10), ranged requests answer 206.
+  headers.Range = req.headers.get("range") || "bytes=0-";
   return fetch(candidate.url, { headers, redirect: "follow" });
 }
 
