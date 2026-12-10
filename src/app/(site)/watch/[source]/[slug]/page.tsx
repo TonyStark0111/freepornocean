@@ -31,12 +31,12 @@ export default async function WatchPage({
   const v = await getVideo(params.source, decodeURIComponent(params.slug));
   if (!v) notFound();
   const def = SOURCES[v.source];
-  // SOURCE 01 defaults to FreepClone's own ad-free player (the embed's
-  // start/pause ads cannot be removed); ?player=2 keeps the official
-  // embed available as Player 2. SOURCE 02 has a single player: its
-  // official embed (the former Player 1 was deleted 2026-12-10).
-  const isFresh = v.source === "fresh" && Boolean(v.streams?.length);
-  const useOwnPlayer = isFresh && searchParams.player !== "2";
+  // SOURCE 01 and SOURCE 02 default to FreepClone's own ad-free
+  // player with quality pills (2026-12-10); ?player=2 keeps the
+  // official embed available as Player 2.
+  const hasOwnPlayer =
+    (v.source === "fresh" || v.source === "gg") && Boolean(v.streams?.length);
+  const useOwnPlayer = hasOwnPlayer && searchParams.player !== "2";
   const playerSrc = v.embedUrl;
   // Embeds load direct, sandboxed against popups. upload18 (XVIDAPI)
   // must NOT be sandboxed: its player detects the sandbox and refuses
@@ -46,7 +46,7 @@ export default async function WatchPage({
   const noSandbox = !adBlock || /upload18\.net/.test(playerSrc);
   return (
     <>
-      {isFresh ? (
+      {hasOwnPlayer ? (
         <div className="pill-row player-switch">
           <Link
             href={`/watch/${v.source}/${params.slug}?player=1`}
@@ -58,7 +58,7 @@ export default async function WatchPage({
             href={`/watch/${v.source}/${params.slug}?player=2`}
             className={`pill${useOwnPlayer ? "" : " active"}`}
           >
-            Player 2 · SOURCE 01
+            Player 2 · {def.name}
           </Link>
         </div>
       ) : null}
@@ -68,6 +68,7 @@ export default async function WatchPage({
           poster={v.thumb}
           title={v.title}
           embedHref={`/watch/${v.source}/${params.slug}?player=2`}
+          embedLabel={`Player 2 · ${def.name}`}
         />
       ) : v.source === "xhamster" && v.streams?.length ? (
         <HlsPlayer streams={v.streams} poster={v.thumb} title={v.title} />

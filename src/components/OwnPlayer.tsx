@@ -5,23 +5,26 @@ import Link from "next/link";
 import type { StreamOption } from "@/lib/types";
 
 /**
- * FreepClone's own MP4 player for SOURCE 01 (FreshPorno), rebuilt
- * 2026-12-10 at the user's order: the official embed carries a start
- * ad and a pause ad that cannot be removed, so the video file is
- * streamed through /api/fresh-stream and played here instead — no
- * ads, no logo. Quality choices are visible tappable pills, and the
- * embed stays available as Player 2 if this ever fails.
+ * FreepClone's own MP4 player for SOURCE 01 (FreshPorno) and
+ * SOURCE 02 (FreePorn.GG), built 2026-12-10 at the user's order: the
+ * official embeds carry in-player ads that cannot be removed, so the
+ * video file is streamed through /api/fresh-stream or /api/gg-stream
+ * and played here instead — no ads, no logo. Quality choices are
+ * visible tappable pills. embedHref is the Player 2 embed fallback
+ * where one exists (Source 01); Source 02 has no embed player.
  */
 export default function OwnPlayer({
   streams,
   poster,
   title,
   embedHref,
+  embedLabel,
 }: {
   streams: StreamOption[];
   poster?: string;
   title: string;
-  embedHref: string;
+  embedHref?: string;
+  embedLabel?: string;
 }) {
   const defaultIdx = (() => {
     // 480p first: the stream proxies through our server, so the
@@ -93,7 +96,11 @@ export default function OwnPlayer({
       {failed ? (
         <p className="empty">
           This player could not load the video.{" "}
-          <Link href={embedHref}>Try Player 2 · SOURCE 01</Link> instead.
+          {embedHref ? (
+            <Link href={embedHref}>Try {embedLabel || "Player 2"}</Link>
+          ) : (
+            "Try another quality or reload the page."
+          )}
         </p>
       ) : null}
     </>

@@ -815,15 +815,17 @@ async function getXhVideo(slug: string): Promise<AggDetail | null> {
   };
 }
 
-// Quality labels offered by FreshPorno's own video page (<source
-// label="720p"> tags, or _720p.mp4 file suffixes). Only the labels are
-// read here — the file links themselves are IP-signed, so playback
-// goes through /api/fresh-stream, which refetches them per request.
-function freshQualities(html: string, embedId: string): string[] {
+// Quality labels offered by a KVS video page (<source label="720p">
+// tags; file suffixes _720p.mp4 on FreshPorno, _720m.mp4 on
+// FreePorn.GG). Only the labels are read here — the file links
+// themselves are IP-signed, so playback goes through the stream
+// routes (/api/fresh-stream, /api/gg-stream), which refetch them
+// per request.
+function pageQualities(html: string, embedId: string): string[] {
   const heights = new Set<number>();
   // This video's own files only: /<id>.mp4 (480p), /<id>_720p.mp4, …
   // (the page also carries get_file links for related previews).
-  const fileRe = new RegExp(`/${embedId}(?:_(\\d+)p)?\\.mp4`, "g");
+  const fileRe = new RegExp(`/${embedId}(?:_(\\d+)[mp])?\\.mp4`, "g");
   let m: RegExpExecArray | null;
   while ((m = fileRe.exec(html)) !== null) heights.add(Number(m[1] || 480));
   if (!heights.size) return ["480p", "720p"];
@@ -885,19 +887,16 @@ export async function getVideo(source: SourceId, slug: string): Promise<AggDetai
     tags: parseNamedLinks(html, "tags"),
     sites: source === "gg" ? parseNamedLinks(html, "sites") : parseNamedLinks(html, "channels"),
     models: parseNamedLinks(html, "models"),
-    // Every source plays through its own official embed. SOURCE 02's
-    // former Player 1 (the freepornvideos.xxx mirror embed) was deleted
-    // completely at the user's order on 2026-12-10; the freeporn.gg
-    // embed is now its only player.
     embedUrl: `${base}/embed/${embedId}`,
-    // FreshPorno watch pages default to FreepClone's own ad-free player
-    // (rebuilt 2026-12-10 at the user's order; the embed's start/pause
-    // ads cannot be removed). The embed stays as Player 2.
+    // SOURCE 01 and SOURCE 02 watch pages play through FreepClone's
+    // own ad-free player with quality pills (Source 01 rebuilt
+    // 2026-12-10; Source 02 added the same day at the user's order,
+    // replacing its embed player).
     streams:
-      source === "fresh"
-        ? freshQualities(html, embedId).map((label) => ({
+      source === "fresh" || source === "gg"
+        ? pageQualities(html, embedId).map((label) => ({
             label,
-            url: `/api/fresh-stream?id=${embedId}&q=${parseInt(label)}`,
+            url: `/api/${source === "fresh" ? "fresh" : "gg"}-stream?id=${embedId}&q=${parseInt(label)}`,
           }))
         : undefined,
     sourceUrl,
