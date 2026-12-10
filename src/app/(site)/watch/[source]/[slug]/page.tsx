@@ -66,35 +66,6 @@ export default async function WatchPage({
       ) : null}
       {v.streams?.length ? (
         <HlsPlayer streams={v.streams} poster={v.thumb} title={v.title} />
-      ) : v.source === "xhamster" ? (
-        // xHamster with no extracted streams: do NOT fall back to its
-        // official embed — that embed is a click-out referral poster
-        // that looks like an ad and never plays inline. Show an honest
-        // panel with a retry link instead.
-        <div className="player-block">
-          <div className="player-stage">
-            <div
-              style={{
-                position: "absolute",
-                inset: 0,
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 14,
-                padding: 16,
-                textAlign: "center",
-              }}
-            >
-              <p className="empty" style={{ padding: 0, margin: 0 }}>
-                This video&rsquo;s stream couldn&rsquo;t be loaded right now.
-              </p>
-              <Link href={`/watch/${v.source}/${params.slug}`} className="pill">
-                Try again
-              </Link>
-            </div>
-          </div>
-        </div>
       ) : (
         <div className="player-block">
           <div className="player-stage">
