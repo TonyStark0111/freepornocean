@@ -792,9 +792,12 @@ async function getXhVideo(slug: string): Promise<AggDetail | null> {
     }
     const found = xhStreamsFromHtml(html);
     if (!found) {
-      // No template: a shell page is worth a retry; a full page without a
-      // template is not (the embed fallback below is all we have).
-      if (html.length >= 60_000 || html.includes("videoModel")) break;
+      // No template on this host. A shell page is worth a retry — and so
+      // is a full page: xHamster can serve one aggregator host a full
+      // page WITH the stream template withheld while another host
+      // serves the same page complete (seen on Cloudflare egress
+      // 2026-12-10), so keep cycling the hosts for all 4 attempts
+      // instead of giving up on the first full page.
       continue;
     }
     if (found.tpl.includes("/data=")) {
