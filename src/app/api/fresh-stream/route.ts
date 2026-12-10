@@ -51,15 +51,30 @@ function parseCandidates(html: string, id: string): Candidate[] {
   // video_alt_url2 (1080p), each "function/0/https://…/get_file/…".
   // Only filenames belonging to this video id count — the page also
   // carries get_file links for related videos' previews.
-  const ownFile = new RegExp(`/${id}(?:_(\\d+)p)?\\.mp4/?$`);
-  const urlRe = /https?:\/\/[^\s"'\\]+get_file\/[^\s"'\\]+?\.mp4\/?/g;
+  // Prefer the page's Download links (…/<id>_720p.mp4/?download=…):
+  // live-verified 2026-12-10 that these answer 206 video/mp4 to a
+  // server fetch, while the bare flashvars get_file URLs answer 404
+  // outside the official player (referer/fetch-destination check).
+  const ownFile = new RegExp(`/${id}(?:_(\\d+)p)?\\.mp4/(?:\\?|$)`);
+  const downloadRe =
+    /https?:\/\/[^\s"'\\]+get_file\/[^\s"'\\]+?\.mp4\/\?download=[^\s"'\\]+/g;
   let m: RegExpExecArray | null;
-  while ((m = urlRe.exec(html)) !== null) {
+  while ((m = downloadRe.exec(html)) !== null) {
     const url = decodeUrl(m[0]);
     const own = ownFile.exec(url);
     if (!own) continue;
     const height = Number(own[1] || 480);
     if (!byHeight.has(height)) byHeight.set(height, url);
+  }
+  if (!byHeight.size) {
+    const urlRe = /https?:\/\/[^\s"'\\]+get_file\/[^\s"'\\]+?\.mp4\/?/g;
+    while ((m = urlRe.exec(html)) !== null) {
+      const url = decodeUrl(m[0]);
+      const own = ownFile.exec(url);
+      if (!own) continue;
+      const height = Number(own[1] || 480);
+      if (!byHeight.has(height)) byHeight.set(height, url);
+    }
   }
   return Array.from(byHeight.entries())
     .map(([height, url]) => ({ height, url }))
