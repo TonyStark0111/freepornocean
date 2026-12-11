@@ -9,10 +9,11 @@ import type { StreamOption } from "@/lib/types";
  * SOURCE 02 (FreePorn.GG), built 2026-12-10 at the user's order: the
  * official embeds carry in-player ads that cannot be removed, so the
  * video file is streamed through /api/fresh-stream or /api/gg-stream
- * and played here instead — no ads, no logo. Quality can be changed
- * from the selector inside the player (top-right, works in
- * fullscreen via the player's own fullscreen button) and from the
- * visible tappable pills below. embedHref is the Player 2 embed
+ * and played here instead — no ads, no logo. Quality is changed
+ * from the selector inside the player only (top-right, works in
+ * fullscreen via the player's own fullscreen button); the outside
+ * quality pills were removed 2026-12-11 at the user's order.
+ * embedHref is the Player 2 embed
  * fallback where one exists (Source 01); Source 02 has no embed.
  */
 export default function OwnPlayer({
@@ -152,19 +153,6 @@ export default function OwnPlayer({
             ) : null}
           </div>
         </div>
-      </div>
-      <div className="pill-row player-switch">
-        <span className="source-label">Quality:</span>
-        {streams.map((s, i) => (
-          <button
-            key={s.label}
-            type="button"
-            className={`pill${i === sel ? " active" : ""}`}
-            onClick={() => switchQuality(i)}
-          >
-            {s.label}
-          </button>
-        ))}
       </div>
       {failed ? (
         <p className="empty">
