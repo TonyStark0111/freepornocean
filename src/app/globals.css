@@ -264,7 +264,10 @@ button.pill { cursor: pointer; font-family: inherit; }
 /* JavEnglish-type ad stack (2026-12-11): banner, native strips,
    sticky floating, outstream gate + Server button. Slots render
    only when their Netlify env tag is set. */
-.ad-banner, .ad-native { margin: 0 0 12px; text-align: center; overflow: hidden; }
+.ad-banner, .ad-native, .ad-bottom-cam, .ad-bottom-grid { margin: 0 0 12px; text-align: center; overflow: hidden; }
+.ad-bottom-cam .ad-placeholder { min-height: 250px; max-width: 420px; margin: 0 auto; }
+.ad-bottom-grid .ad-placeholder { min-height: 320px; }
+.ad-bottom-grid .ad-slot-inner { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; justify-items: center; }
 .ad-banner .ad-slot-inner, .ad-native .ad-slot-inner { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
 .ad-sticky {
   position: fixed; right: 10px; bottom: 10px; z-index: 60;
@@ -272,6 +275,7 @@ button.pill { cursor: pointer; font-family: inherit; }
   border: 1px solid rgba(255,255,255,.18); border-radius: 10px; padding: 6px;
   box-shadow: 0 10px 30px rgba(0,0,0,.55);
 }
+.ad-sticky:not(:has(iframe, video, img)) { display: none; }
 .ad-close {
   position: absolute; top: -10px; right: -10px; width: 24px; height: 24px;
   border-radius: 50%; border: 1px solid rgba(255,255,255,.35);

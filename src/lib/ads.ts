@@ -17,10 +17,10 @@ export const AD_NATIVE_BELOW_HTML =
   process.env.NEXT_PUBLIC_AD_NATIVE_BELOW_HTML || "";
 export const AD_STICKY_HTML =
   process.env.NEXT_PUBLIC_AD_STICKY_HTML ||
-  `<script> (function(aww){ var d = document, s = d.createElement('script'), l = d.scripts[d.scripts.length - 1]; s.settings = aww || {}; s.src = "\/\/palebank.com\/b.XjVWsrd\/G\/lW0\/YcWecI\/Me_mM9\/uPZqUwlFkeP-TucT3vM\/j\/A\/5yN\/DhUat\/NSj\/YQ2\/N\/T\/Ib0AMgQy"; s.async = true; s.referrerPolicy = 'no-referrer-when-downgrade'; l.parentNode.insertBefore(s, l); })({}) </script>`;
+  `<script> (function(aww){ var d = document, s = d.createElement('script'), l = d.scripts[d.scripts.length - 1]; s.settings = aww || {}; s.src = "\/\/sickice.com\/b\/X\/V.s\/dPGilE0ZYlW\/cU\/sefmJ9Ju\/ZEUbljkTPoTTcW3OMETUgL4EM\/j\/ETt_NAzEcuxdOhDPgAyWNYQO"; s.async = true; s.referrerPolicy = 'no-referrer-when-downgrade'; l.parentNode.insertBefore(s, l); })({}) </script>`;
 export const AD_POPUNDER_HTML =
   process.env.NEXT_PUBLIC_AD_POPUNDER_HTML ||
-  `<script> (function(qf){ var d = document, s = d.createElement('script'), l = d.scripts[d.scripts.length - 1]; s.settings = qf || {}; s.src = "\/\/palebank.com\/b.XFVls\/ddG\/ly0eYOWKcF\/je\/mN9\/u-ZoU\/lskWPITicP3CM\/jrAv5mNJDhUqt\/Ndj\/YI2bN_TYQz4TMvQa"; s.async = true; s.referrerPolicy = 'no-referrer-when-downgrade'; l.parentNode.insertBefore(s, l); })({}) </script>`;
+  `<script> (function(qf){ var d = document, s = d.createElement('script'), l = d.scripts[d.scripts.length - 1]; s.settings = qf || {}; s.src = "\/\/amusedstudent.com\/cbDD9-6.bc2k5alQSbWsQI9bNSzNc\/xCOQDJgFzfNNyj0\/3iNnz\/Ev4jOcDFQQxn"; s.async = true; s.referrerPolicy = 'no-referrer-when-downgrade'; l.parentNode.insertBefore(s, l); })({}) </script>`;
 /** MissAV-type bottom live-cam widget (StripCash style), below related. */
 export const AD_BOTTOM_CAM_HTML =
   process.env.NEXT_PUBLIC_AD_BOTTOM_CAM_HTML || "";
@@ -29,7 +29,7 @@ export const AD_BOTTOM_GRID_HTML =
   process.env.NEXT_PUBLIC_AD_BOTTOM_GRID_HTML || "";
 export const AD_VAST_URL =
   process.env.NEXT_PUBLIC_AD_VAST_URL ||
-  "https://amusedstudent.com/dFm.FCzwdeGGN/vyZ/GtUl/We-mv9OurZRUblyk/P/T/cA3TMlTbg/4eMiTwMptmN/zicZx/Os";
+  "https://amusedstudent.com/ddmWFMz.d/GWNQvrZ/GTUA/_e_mX9/u/ZAUAlWk/PyTJcI3gMgTMgD4JM/T/MuthNQzPcMxUOX";
 /** Hours between outstream gate shows per visitor (JavEnglish type). */
 export const AD_VAST_COOLDOWN_HOURS = Number(
   process.env.NEXT_PUBLIC_AD_VAST_COOLDOWN_HOURS || "3"
