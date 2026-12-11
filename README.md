@@ -40,8 +40,9 @@ built-in players (see Playback). No database, no API keys.
 
 - **SOURCE 02 (FreePorn.GG)** — one player: *Player 1 · Own Player*
   (built 2026-12-10, same type as Source 01) — ad-free, no logo,
-  quality pills (480p / 720p / 2160p where available, default 480p),
-  streamed through `/api/gg-stream`. Both embed players were removed
+  quality pills (480p / 720p / 2160p where available, default 480p)
+  plus a quality selector inside the player (top-right ⚙, also in
+  fullscreen), streamed through `/api/gg-stream`. Both embed players were removed
   completely on 2026-12-10; there is no Player 2 on Source 02.
 - **SOURCE 01 (FreshPorno)** — two players, switchable with pills on
   the watch page: *Player 1 · Own Player* (default, rebuilt
@@ -50,7 +51,8 @@ built-in players (see Playback). No database, no API keys.
   remove, and cleaning it breaks playback, so Player 1 plays the
   video file in FreepClone's own player instead — no ads, no logo —
   with quality pills (480p / 720p / 1080p where available, default
-  480p so it starts fast on mobile data). The file is streamed
+  480p so it starts fast on mobile data) and the same in-player
+  quality selector (top-right ⚙). The file is streamed
   through `/api/fresh-stream` (see below), so first play can take a
   few seconds to buffer.
 - **SOURCE 03 (XVIDAPI)** — the upload18.net embed.
