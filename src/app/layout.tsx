@@ -18,6 +18,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <meta name="rating" content="RTA-5042-1996-1400-1577-RTA" />
         <meta name="62d989f82e4adfe64ea92aa416d2ef76e9a31e7b" content="62d989f82e4adfe64ea92aa416d2ef76e9a31e7b" />
+        <meta name="d951f8f56b60d26996f158e3c9a2af8f94a017ea" content="d951f8f56b60d26996f158e3c9a2af8f94a017ea" />
       </head>
       <body>{children}</body>
     </html>
