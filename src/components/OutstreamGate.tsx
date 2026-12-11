@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   AD_PLACEHOLDERS,
   AD_VAST_COOLDOWN_HOURS,
+  AD_VAST_FALLBACK_URL,
   AD_VAST_URL,
 } from "@/lib/ads";
 
@@ -103,6 +104,13 @@ export default function OutstreamGate({ children }: { children: ReactNode }) {
     }
     let cancelled = false;
     loadVast(AD_VAST_URL)
+      .catch(() => null)
+      .then(async (loaded) => {
+        if (!loaded && AD_VAST_FALLBACK_URL) {
+          loaded = await loadVast(AD_VAST_FALLBACK_URL).catch(() => null);
+        }
+        return loaded;
+      })
       .then((loaded) => {
         if (cancelled) return;
         if (!loaded) {

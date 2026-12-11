@@ -30,6 +30,15 @@ export const AD_BOTTOM_GRID_HTML =
 export const AD_VAST_URL =
   process.env.NEXT_PUBLIC_AD_VAST_URL ||
   "https://amusedstudent.com/ddmWFMz.d/GWNQvrZ/GTUA/_e_mX9/u/ZAUAlWk/PyTJcI3gMgTMgD4JM/T/MuthNQzPcMxUOX";
+/**
+ * Fallback VAST (freepclone-vaoh.netlify.app zone 7718541, same owner):
+ * pages.dev VAST zone 7718813 approved but returns 404 no-fill since
+ * 2026-12-11; gate tries primary first, then this, so outstream +
+ * Server 1 section shows. Remove once pages.dev zone fills.
+ */
+export const AD_VAST_FALLBACK_URL =
+  process.env.NEXT_PUBLIC_AD_VAST_FALLBACK_URL ||
+  "https://amusedstudent.com/dUmTFLz.dkGEN/v/ZjGPUX/QeXmM9Su/Z/UElJklPIT-cL3OMmTCgT1rNNDvEYtCNazGc/xgORDrUW0pN/Qt";
 /** Hours between outstream gate shows per visitor (JavEnglish type). */
 export const AD_VAST_COOLDOWN_HOURS = Number(
   process.env.NEXT_PUBLIC_AD_VAST_COOLDOWN_HOURS || "3"
