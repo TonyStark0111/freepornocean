@@ -6,6 +6,15 @@ import { adBlockEnabled } from "@/lib/adblock";
 import VideoGrid from "@/components/VideoGrid";
 import HlsPlayer from "@/components/HlsPlayer";
 import OwnPlayer from "@/components/OwnPlayer";
+import AdSlot from "@/components/AdSlot";
+import OutstreamGate from "@/components/OutstreamGate";
+import {
+  AD_BANNER_HTML,
+  AD_NATIVE_ABOVE_HTML,
+  AD_NATIVE_BELOW_HTML,
+  AD_POPUNDER_HTML,
+  AD_STICKY_HTML,
+} from "@/lib/ads";
 
 export const dynamic = "force-dynamic";
 export const runtime = "edge";
@@ -49,6 +58,12 @@ export default async function WatchPage({
   const noSandbox = !adBlock || /upload18\.net/.test(playerSrc);
   return (
     <>
+      {/* JavEnglish-type ad stack (2026-12-11): banner + native above
+          the player, native below, sticky floating, optional
+          popunder script, outstream gate before the real player.
+          No ads inside the own player. Empty env tag = hidden. */}
+      <AdSlot html={AD_BANNER_HTML} className="ad-banner" label="Top Banner · 728×90 / responsive · above player" />
+      <AdSlot html={AD_NATIVE_ABOVE_HTML} className="ad-native" label="Native Strip · above player" />
       {hasOwnPlayer ? (
         <div className="pill-row player-switch">
           <Link
@@ -67,6 +82,7 @@ export default async function WatchPage({
           ) : null}
         </div>
       ) : null}
+      <OutstreamGate>
       {useOwnPlayer && v.streams ? (
         <OwnPlayer
           streams={v.streams}
@@ -96,6 +112,10 @@ export default async function WatchPage({
           </div>
         </div>
       )}
+      </OutstreamGate>
+      <AdSlot html={AD_NATIVE_BELOW_HTML} className="ad-native" label="Native Strip · below player" />
+      <AdSlot html={AD_STICKY_HTML} className="ad-sticky" label="Sticky Floating · bottom-right" closable />
+      <AdSlot html={AD_POPUNDER_HTML} className="ad-popunder" />
       <h1 className="video-title">{v.title}</h1>
       <div className="chips">
         <span className="chip">{def.name}</span>

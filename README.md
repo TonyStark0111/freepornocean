@@ -1,4 +1,4 @@
-# FreepClone 2.0 — multi-source video aggregator
+# FreepClone — multi-source video aggregator
 
 A Next.js aggregator in the style of FreePorn.GG / FreshPorno. It hosts
 **nothing**: catalogues and metadata are scraped live from the source
@@ -94,6 +94,32 @@ variables) and redeploy for the change to take effect. Note the
 switch only controls the sandbox above — SOURCE 01's Own Player is
 ad-free either way, so setting it `on` never removed the FreshPorno
 embed's start/pause ads; Player 1 exists for that.
+
+### Site ads — JavEnglish type (2026-12-11)
+
+Watch pages carry the JavEnglish ad stack foundation: every
+placement is marked with a visible placeholder box (no real ads)
+until its Netlify environment variable tag is set, then the tag
+renders instead. Hide markers with
+`NEXT_PUBLIC_AD_PLACEHOLDERS=off`. No ads inside the own player.
+
+| Slot | Env var |
+|---|---|
+| Top banner above player | `NEXT_PUBLIC_AD_BANNER_HTML` |
+| Native strip above player | `NEXT_PUBLIC_AD_NATIVE_ABOVE_HTML` |
+| Native strip below player | `NEXT_PUBLIC_AD_NATIVE_BELOW_HTML` |
+| Sticky floating (closable) | `NEXT_PUBLIC_AD_STICKY_HTML` |
+| Popunder script (optional) | `NEXT_PUBLIC_AD_POPUNDER_HTML` |
+| VAST outstream gate | `NEXT_PUBLIC_AD_VAST_URL` |
+| Gate cooldown hours (default 3) | `NEXT_PUBLIC_AD_VAST_COOLDOWN_HOURS` |
+
+Paste each network's tag for this domain (HilltopAds/ExoClick zone
+created for freepclone-vaoh.netlify.app), then redeploy. The
+outstream gate shows the VAST ad in the player spot with Visit/Skip
+(skip after 5s) and a **▶ Server 1** button below; tapping Server 1,
+Skip, or the ad ending/failing swaps in the real player in the same
+spot. Frequency-capped by the `vast_last_shown` cookie; no fill or
+cooldown active = real player directly, video never blocked.
 
 ### SOURCE 01 own-player stream (`/api/fresh-stream`)
 

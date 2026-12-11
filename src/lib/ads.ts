@@ -1,0 +1,35 @@
+/**
+ * JavEnglish-type ad stack (ordered 2026-12-11): top banner, native
+ * strips above/below the player, sticky floating ad, optional
+ * popunder script, and a VAST outstream gate with a Server button
+ * before the real player. NO ads inside the own player.
+ *
+ * Every slot is configured by a Netlify environment variable holding
+ * the ad network's tag (HTML/script snippet) or VAST URL. Empty =
+ * that slot is completely hidden and the site behaves exactly as
+ * before, so nothing shows until the user pastes real zone tags for
+ * freepclone-vaoh.netlify.app and redeploys.
+ */
+export const AD_BANNER_HTML = process.env.NEXT_PUBLIC_AD_BANNER_HTML || "";
+export const AD_NATIVE_ABOVE_HTML =
+  process.env.NEXT_PUBLIC_AD_NATIVE_ABOVE_HTML || "";
+export const AD_NATIVE_BELOW_HTML =
+  process.env.NEXT_PUBLIC_AD_NATIVE_BELOW_HTML || "";
+export const AD_STICKY_HTML = process.env.NEXT_PUBLIC_AD_STICKY_HTML || "";
+export const AD_POPUNDER_HTML =
+  process.env.NEXT_PUBLIC_AD_POPUNDER_HTML || "";
+export const AD_VAST_URL = process.env.NEXT_PUBLIC_AD_VAST_URL || "";
+/** Hours between outstream gate shows per visitor (JavEnglish type). */
+export const AD_VAST_COOLDOWN_HOURS = Number(
+  process.env.NEXT_PUBLIC_AD_VAST_COOLDOWN_HOURS || "3"
+);
+/**
+ * Foundation mode (ordered 2026-12-11): with no ad tags configured,
+ * every placement is marked with a visible placeholder box so the
+ * layout can be reviewed. No real ads. Set
+ * NEXT_PUBLIC_AD_PLACEHOLDERS=off in Netlify to hide the markers
+ * (slots with real tags always show the tag instead).
+ */
+export const AD_PLACEHOLDERS = !/^(off|false|0|no)$/i.test(
+  process.env.NEXT_PUBLIC_AD_PLACEHOLDERS || "on"
+);
