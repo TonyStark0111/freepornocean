@@ -15,10 +15,21 @@ export const AD_NATIVE_ABOVE_HTML =
   process.env.NEXT_PUBLIC_AD_NATIVE_ABOVE_HTML || "";
 export const AD_NATIVE_BELOW_HTML =
   process.env.NEXT_PUBLIC_AD_NATIVE_BELOW_HTML || "";
-export const AD_STICKY_HTML = process.env.NEXT_PUBLIC_AD_STICKY_HTML || "";
+export const AD_STICKY_HTML =
+  process.env.NEXT_PUBLIC_AD_STICKY_HTML ||
+  `<script> (function(aww){ var d = document, s = d.createElement('script'), l = d.scripts[d.scripts.length - 1]; s.settings = aww || {}; s.src = "\/\/impartially.com\/c\/D\/9.6KbN2v5qlSS\/WvQN9\/NuTmQ\/1qM\/j\/Y\/4_NpDcQ\/5GM\/D\/cD3mLWTsQq4yNnjcgh"; s.async = true; s.referrerPolicy = 'no-referrer-when-downgrade'; l.parentNode.insertBefore(s, l); })({}) </script>`;
 export const AD_POPUNDER_HTML =
-  process.env.NEXT_PUBLIC_AD_POPUNDER_HTML || "";
-export const AD_VAST_URL = process.env.NEXT_PUBLIC_AD_VAST_URL || "";
+  process.env.NEXT_PUBLIC_AD_POPUNDER_HTML ||
+  `<script> (function(qf){ var d = document, s = d.createElement('script'), l = d.scripts[d.scripts.length - 1]; s.settings = qf || {}; s.src = "\/\/impartially.com\/bzX.V\/s\/d-GFlr0\/YEW\/cZ\/Se\/m\/9\/uQZBUNl-k\/P\/TzYQ5\/MCD\/Yg4\/N-TqQ\/t\/NBj\/gl"; s.async = true; s.referrerPolicy = 'no-referrer-when-downgrade'; l.parentNode.insertBefore(s, l); })({}) </script>`;
+/** MissAV-type bottom live-cam widget (StripCash style), below related. */
+export const AD_BOTTOM_CAM_HTML =
+  process.env.NEXT_PUBLIC_AD_BOTTOM_CAM_HTML || "";
+/** FreePorn.GG-type bottom 2×2 banner grid, below related, above footer. */
+export const AD_BOTTOM_GRID_HTML =
+  process.env.NEXT_PUBLIC_AD_BOTTOM_GRID_HTML || "";
+export const AD_VAST_URL =
+  process.env.NEXT_PUBLIC_AD_VAST_URL ||
+  "https://amusedstudent.com/dUmTFLz.dkGEN/v/ZjGPUX/QeXmM9Su/Z/UElJklPIT-cL3OMmTCgT1rNNDvEYtCNazGc/xgORDrUW0pN/Qt";
 /** Hours between outstream gate shows per visitor (JavEnglish type). */
 export const AD_VAST_COOLDOWN_HOURS = Number(
   process.env.NEXT_PUBLIC_AD_VAST_COOLDOWN_HOURS || "3"
@@ -31,5 +42,5 @@ export const AD_VAST_COOLDOWN_HOURS = Number(
  * (slots with real tags always show the tag instead).
  */
 export const AD_PLACEHOLDERS = !/^(off|false|0|no)$/i.test(
-  process.env.NEXT_PUBLIC_AD_PLACEHOLDERS || "on"
+  process.env.NEXT_PUBLIC_AD_PLACEHOLDERS || "off"
 );
